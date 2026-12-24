@@ -256,7 +256,8 @@ h1.title .dot{color:var(--stamp)}
 }
 @media (prefers-color-scheme: dark){ #mapCard::after{border-color:rgba(175,228,242,.18); box-shadow:inset 0 1px 0 rgba(180,232,246,.16), inset 0 0 30px rgba(70,150,175,.10)} }
 #mapWrap{position:relative; line-height:0; width:100%; height:100%}
-#map{display:block; width:100%; height:100%; touch-action:none; user-select:none; -webkit-user-select:none; cursor:grab}
+#map{display:block; width:100%; height:100%; touch-action:pan-y pinch-zoom; user-select:none; -webkit-user-select:none; cursor:grab}
+#map.zoomed{touch-action:none}
 #map.dragging{cursor:grabbing}
 
 #map .sea-pat path{fill:none; stroke:var(--wave); stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round}
@@ -2134,6 +2135,8 @@ function applyZoom(z, animate){
   if (animate === false) map.classList.add('dragging');
   markMoving(map);
   S.zoom = { k: z.k, tx: z.tx, ty: z.ty };
+  /* 1×(기본)에서는 pan-y pinch-zoom으로 세로 스크롤을 통과시키고, 확대 상태에서만 터치를 지도가 가져간다 */
+  map.classList.toggle('zoomed', z.k > 1.01);
   const w = $('#world');
   w.style.transform = 'translate(' + z.tx + 'px,' + z.ty + 'px) scale(' + z.k + ')';
   layoutOverlay();
@@ -4541,12 +4544,15 @@ function bindEvents(){
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     moved = 0;
     if (pointers.size === 1){
-      drag = { sx: e.clientX, sy: e.clientY, tx: S.zoom.tx, ty: S.zoom.ty, k: S.zoom.k, U: toVB(e.clientX, e.clientY).U };
+      /* 1×에서는 단일 손가락 팬을 잡지 않아 세로 스크롤이 자연스럽게 지나간다 */
+      drag = S.zoom.k > 1.01 ? { sx: e.clientX, sy: e.clientY, tx: S.zoom.tx, ty: S.zoom.ty, k: S.zoom.k, U: toVB(e.clientX, e.clientY).U } : null;
       pinch = null;
     } else if (pointers.size === 2){
-      const arr = Array.from(pointers.values());
-      const c = toVB((arr[0].x + arr[1].x) / 2, (arr[0].y + arr[1].y) / 2);
-      pinch = { d0: Math.hypot(arr[0].x - arr[1].x, arr[0].y - arr[1].y) || 1, c0: c, k0: S.zoom.k, tx0: S.zoom.tx, ty0: S.zoom.ty };
+      if (S.zoom.k > 1.01){
+        const arr = Array.from(pointers.values());
+        const c = toVB((arr[0].x + arr[1].x) / 2, (arr[0].y + arr[1].y) / 2);
+        pinch = { d0: Math.hypot(arr[0].x - arr[1].x, arr[0].y - arr[1].y) || 1, c0: c, k0: S.zoom.k, tx0: S.zoom.tx, ty0: S.zoom.ty };
+      } else pinch = null;
       drag = null;
     }
   });
@@ -4564,6 +4570,7 @@ function bindEvents(){
       const nz = clampZoom({ k: k, tx: c.x - (pinch.c0.x - pinch.tx0) * f, ty: c.y - (pinch.c0.y - pinch.ty0) * f });
       svg.classList.add('dragging'); applyZoom(nz, false);
     } else if (drag && pointers.size === 1){
+      if (drag.k <= 1.01) return;
       const dx = (e.clientX - drag.sx) * drag.U, dy = (e.clientY - drag.sy) * drag.U;
       if (Math.abs(dx) + Math.abs(dy) > 3) svg.classList.add('dragging');
       const nz = clampZoom({ k: drag.k, tx: drag.tx + dx, ty: drag.ty + dy });
@@ -4580,7 +4587,7 @@ function bindEvents(){
     } else if (pointers.size === 1){
       const p = Array.from(pointers.values())[0];
       const c = toVB(p.x, p.y);
-      drag = { sx: p.x, sy: p.y, tx: S.zoom.tx, ty: S.zoom.ty, k: S.zoom.k, U: c.U };
+      drag = S.zoom.k > 1.01 ? { sx: p.x, sy: p.y, tx: S.zoom.tx, ty: S.zoom.ty, k: S.zoom.k, U: c.U } : null;
       pinch = null;
     }
   };
