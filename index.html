@@ -1561,7 +1561,8 @@ try {
     if ([1000,3000,5000,10000,20000].indexOf(+np.num) >= 0) S.near.lastNum = +np.num;
     if (['all','tour','meal','cafe','indoor','market'].indexOf(np.kind) >= 0) S.near.kind = np.kind;
     if (np.value) S.near.value = true;
-    if (npNew && (np.sort === 'rating' || np.sort === 'dist' || np.sort === 'naver')) S.near.sort = np.sort;
+    /* 예전에 저장된 'rating'은 이제 쓰지 않는다 — 기본값(네이버 먼저)으로 폴백한다 */
+    if (npNew && (np.sort === 'dist' || np.sort === 'naver')) S.near.sort = np.sort;
   }
 } catch(e) {}
 const NEAR_KIND_LBL = { all:'전체', tour:'가볼 곳', meal:'인기 맛집', cafe:'카페', indoor:'실내 공간', market:'전통시장' };
@@ -3601,8 +3602,9 @@ function nearSourceRank(p){
   if (s === '카카오') return 2;
   return 3;
 }
-/* 주변 검색 결과 정렬 — 네이버 우선(기본: 둘 다 → 네이버 → 카카오, 같은 등급 안 거리순) · 거리순 · 별점순 */
-function nearSortMode(){ return S.near.sort === 'rating' ? 'rating' : (S.near.sort === 'dist' ? 'dist' : 'naver'); }
+/* 주변 검색 결과 정렬 — 네이버 먼저(기본: 둘 다 → 네이버 → 카카오, 같은 등급 안 거리순) · 거리순
+   (네이버·카카오 무료 로컬 API 가 별점을 내려 주지 않아 별점순은 없앴다. 예전 세션 저장값 'rating' 은 기본값으로 폴백) */
+function nearSortMode(){ return S.near.sort === 'dist' ? 'dist' : 'naver'; }
 function nearPlacesSorted(){
   const d = S.near.data; if (!d) return [];
   let places = (d.places || []).slice();
@@ -3610,15 +3612,7 @@ function nearPlacesSorted(){
   const dist = p => { const v = Number(p.distance_m); return isFinite(v) ? v : Infinity; };
   const rate = p => { const v = Number(p.rating); return (p.rating != null && p.rating !== '' && isFinite(v)) ? v : -1; };
   const mode = nearSortMode();
-  if (mode === 'rating'){
-    places.sort((a, b) => {
-      const ar = rate(a), br = rate(b);
-      if (br !== ar) return br - ar;
-      const ac = Number(a.rating_count) || 0, bc = Number(b.rating_count) || 0;
-      if (bc !== ac) return bc - ac;
-      return dist(a) - dist(b);
-    });
-  } else if (mode === 'dist'){
+  if (mode === 'dist'){
     places.sort((a, b) => {
       const da = dist(a), db = dist(b);
       if (da !== db) return da - db;
@@ -3653,7 +3647,6 @@ function nearSortBar(){
     + '<span class="slbl">정렬</span>'
     + '<button class="spill' + (s === 'naver' ? ' on' : '') + '" type="button" data-nsort="naver" aria-pressed="' + (s === 'naver') + '">네이버 먼저</button>'
     + '<button class="spill' + (s === 'dist' ? ' on' : '') + '" type="button" data-nsort="dist" aria-pressed="' + (s === 'dist') + '">거리순</button>'
-    + '<button class="spill' + (s === 'rating' ? ' on' : '') + '" type="button" data-nsort="rating" aria-pressed="' + (s === 'rating') + '"><span class="sic" aria-hidden="true">★</span>별점순</button>'
     + '</div>';
 }
 function renderNear(){
@@ -4522,7 +4515,7 @@ function bindEvents(){
   $('#nearGo').addEventListener('click', () => nearSearch());
   $('#nearResult').addEventListener('click', e => {
     const sb = e.target.closest('[data-nsort]');
-    if (sb){ const ns = sb.dataset.nsort; S.near.sort = ns === 'rating' ? 'rating' : (ns === 'dist' ? 'dist' : 'naver'); nearSavePrefs(); renderNear(); return; }
+    if (sb){ const ns = sb.dataset.nsort; S.near.sort = ns === 'dist' ? 'dist' : 'naver'; nearSavePrefs(); renderNear(); return; }
     const b = e.target.closest('[data-nact]'); if (!b) return;
     const act = b.dataset.nact, id = b.dataset.id;
     if (act === 'nmap') nearToggleMap(b, id);
