@@ -256,7 +256,7 @@ h1.title .dot{color:var(--stamp)}
 }
 @media (prefers-color-scheme: dark){ #mapCard::after{border-color:rgba(175,228,242,.18); box-shadow:inset 0 1px 0 rgba(180,232,246,.16), inset 0 0 30px rgba(70,150,175,.10)} }
 #mapWrap{position:relative; line-height:0; width:100%; height:100%}
-#map{display:block; width:100%; height:100%; touch-action:pan-y pinch-zoom; user-select:none; -webkit-user-select:none; cursor:grab}
+#map{display:block; width:100%; height:100%; touch-action:pan-y; user-select:none; -webkit-user-select:none; cursor:grab}
 #map.zoomed{touch-action:none}
 #map.dragging{cursor:grabbing}
 
@@ -2133,13 +2133,20 @@ function markMoving(map){
   clearTimeout(_moveTimer);
   _moveTimer = setTimeout(() => map.classList.remove('moving'), 700);
 }
+/* 1×(맞춤) 상태 판정: 전국은 k=1, 도 화면은 그 도의 맞춤 배율이 기준 */
+function mapBaseK(){ return S.sido ? fitSido(S.sido).k : 1; }
+function isMapZoomed(){ return S.zoom.k > mapBaseK() * 1.01; }
+/* 1×에서는 1손가락 세로 스크롤만 브라우저에 맡기고(touch-action:pan-y), 2손가락 핀치 줌은 JS가 지도에 직접 적용한다. 확대했을 때는 touch-action:none으로 지도가 터치를 가로챈다 */
+function syncMapTouch(map){
+  if (!map) map = $('#map');
+  if (map) map.classList.toggle('zoomed', isMapZoomed());
+}
 function applyZoom(z, animate){
   const map = $('#map');
   if (animate === false) map.classList.add('dragging');
   markMoving(map);
   S.zoom = { k: z.k, tx: z.tx, ty: z.ty };
-  /* 1×(기본)에서는 pan-y pinch-zoom으로 세로 스크롤을 통과시키고, 확대 상태에서만 터치를 지도가 가져간다 */
-  map.classList.toggle('zoomed', z.k > 1.01);
+  syncMapTouch(map);
   const w = $('#world');
   w.style.transform = 'translate(' + z.tx + 'px,' + z.ty + 'px) scale(' + z.k + ')';
   layoutOverlay();
@@ -4580,20 +4587,21 @@ function bindEvents(){
   const pointers = new Map();
   let drag = null, pinch = null, moved = 0;
 
+  /* 마우스·펜: 포인터 이벤트로 팬(확대 상태에서만). 터치는 아래 TouchEvent가 전담한다 */
   svg.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'touch') return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     moved = 0;
+    /* 1×(맞춤)에서는 지도 팬을 시작하지 않아 위·아래 스크롤이 그대로 통과하게 둔다 */
+    if (!isMapZoomed()){ pointers.clear(); drag = null; pinch = null; return; }
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size === 1){
-      /* 1×에서는 단일 손가락 팬을 잡지 않아 세로 스크롤이 자연스럽게 지나간다 */
-      drag = S.zoom.k > 1.01 ? { sx: e.clientX, sy: e.clientY, tx: S.zoom.tx, ty: S.zoom.ty, k: S.zoom.k, U: toVB(e.clientX, e.clientY).U } : null;
+      drag = { sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY, tx: S.zoom.tx, ty: S.zoom.ty, k: S.zoom.k, U: toVB(e.clientX, e.clientY).U };
       pinch = null;
     } else if (pointers.size === 2){
-      if (S.zoom.k > 1.01){
-        const arr = Array.from(pointers.values());
-        const c = toVB((arr[0].x + arr[1].x) / 2, (arr[0].y + arr[1].y) / 2);
-        pinch = { d0: Math.hypot(arr[0].x - arr[1].x, arr[0].y - arr[1].y) || 1, c0: c, k0: S.zoom.k, tx0: S.zoom.tx, ty0: S.zoom.ty };
-      } else pinch = null;
+      const arr = Array.from(pointers.values());
+      const c = toVB((arr[0].x + arr[1].x) / 2, (arr[0].y + arr[1].y) / 2);
+      pinch = { d0: Math.hypot(arr[0].x - arr[1].x, arr[0].y - arr[1].y) || 1, c0: c, k0: S.zoom.k, tx0: S.zoom.tx, ty0: S.zoom.ty };
       drag = null;
     }
   });
@@ -4611,7 +4619,7 @@ function bindEvents(){
       const nz = clampZoom({ k: k, tx: c.x - (pinch.c0.x - pinch.tx0) * f, ty: c.y - (pinch.c0.y - pinch.ty0) * f });
       svg.classList.add('dragging'); applyZoom(nz, false);
     } else if (drag && pointers.size === 1){
-      if (drag.k <= 1.01) return;
+      if (!isMapZoomed()) return;
       const dx = (e.clientX - drag.sx) * drag.U, dy = (e.clientY - drag.sy) * drag.U;
       if (Math.abs(dx) + Math.abs(dy) > 3) svg.classList.add('dragging');
       const nz = clampZoom({ k: drag.k, tx: drag.tx + dx, ty: drag.ty + dy });
@@ -4628,12 +4636,88 @@ function bindEvents(){
     } else if (pointers.size === 1){
       const p = Array.from(pointers.values())[0];
       const c = toVB(p.x, p.y);
-      drag = S.zoom.k > 1.01 ? { sx: p.x, sy: p.y, tx: S.zoom.tx, ty: S.zoom.ty, k: S.zoom.k, U: c.U } : null;
+      drag = { sx: p.x, sy: p.y, lx: p.x, ly: p.y, tx: S.zoom.tx, ty: S.zoom.ty, k: S.zoom.k, U: c.U };
       pinch = null;
     }
   };
   window.addEventListener('pointerup', endPointer);
   window.addEventListener('pointercancel', endPointer);
+
+  /* 터치(TouchEvent): 1×의 1손가락은 브라우저 세로 스크롤에 맡기고,
+     2손가락 핀치는 1×에서도 브라우저에 뺏기지 않고 지도 배율(S.zoom.k)을 직접 바꾼다.
+     확대 상태의 1손가락은 지도 팬. */
+  const touchDist = (t0, t1) => Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY) || 1;
+  function startPinch(t0, t1){
+    const c = toVB((t0.clientX + t1.clientX) / 2, (t0.clientY + t1.clientY) / 2);
+    pinch = { d0: touchDist(t0, t1), c0: c, k0: S.zoom.k, tx0: S.zoom.tx, ty0: S.zoom.ty };
+    drag = null;
+  }
+  svg.addEventListener('touchstart', e => {
+    if (e.touches.length >= 2){
+      /* 2손가락: 페이지 확대·스크롤을 막고 지도 핀치 줌 시작 (1× 포함) */
+      e.preventDefault();
+      moved = 999;
+      if (!pinch) startPinch(e.touches[0], e.touches[1]);
+    } else if (e.touches.length === 1){
+      const t = e.touches[0];
+      moved = 0;
+      if (isMapZoomed()){
+        drag = { sx: t.clientX, sy: t.clientY, lx: t.clientX, ly: t.clientY, tx: S.zoom.tx, ty: S.zoom.ty, k: S.zoom.k, U: toVB(t.clientX, t.clientY).U };
+        pinch = null;
+      } else {
+        drag = null; pinch = null;   /* 1× 1손가락: preventDefault 없이 페이지 스크롤 통과 */
+      }
+    }
+  }, { passive: false });
+  svg.addEventListener('touchmove', e => {
+    if (e.touches.length >= 2){
+      e.preventDefault();             /* 브라우저 핀치·스크롤 차단 */
+      if (!pinch) startPinch(e.touches[0], e.touches[1]);
+      moved = 999;
+      const d = touchDist(e.touches[0], e.touches[1]);
+      const c = toVB((e.touches[0].clientX + e.touches[1].clientX) / 2, (e.touches[0].clientY + e.touches[1].clientY) / 2);
+      const k = clamp(pinch.k0 * (d / pinch.d0), 1, 14);
+      const f = k / pinch.k0;
+      const nz = clampZoom({ k: k, tx: c.x - (pinch.c0.x - pinch.tx0) * f, ty: c.y - (pinch.c0.y - pinch.ty0) * f });
+      svg.classList.add('dragging'); applyZoom(nz, false);
+    } else if (drag && e.touches.length === 1){
+      if (!isMapZoomed()) return;
+      const t = e.touches[0];
+      e.preventDefault();             /* 확대 상태: 지도 팬 */
+      moved += Math.abs(t.clientX - drag.lx) + Math.abs(t.clientY - drag.ly);
+      drag.lx = t.clientX; drag.ly = t.clientY;
+      const dx = (t.clientX - drag.sx) * drag.U, dy = (t.clientY - drag.sy) * drag.U;
+      if (Math.abs(t.clientX - drag.sx) + Math.abs(t.clientY - drag.sy) > 3) svg.classList.add('dragging');
+      const nz = clampZoom({ k: drag.k, tx: drag.tx + dx, ty: drag.ty + dy });
+      applyZoom(nz, false);
+    }
+  }, { passive: false });
+  const endTouch = e => {
+    if (e.touches.length >= 2){
+      startPinch(e.touches[0], e.touches[1]);
+      return;
+    }
+    const wasPinch = !!pinch;
+    if (e.touches.length === 1){
+      pinch = null;
+      if (wasPinch && S.sido){ requestAnimationFrame(() => { updateLabelVis(); layoutOverlay(); }); }
+      if (isMapZoomed()){
+        const t = e.touches[0];
+        drag = { sx: t.clientX, sy: t.clientY, lx: t.clientX, ly: t.clientY, tx: S.zoom.tx, ty: S.zoom.ty, k: S.zoom.k, U: toVB(t.clientX, t.clientY).U };
+      } else drag = null;
+    } else {
+      drag = null; pinch = null;
+      setTimeout(() => svg.classList.remove('dragging'), 0);
+      if (wasPinch && S.sido){ requestAnimationFrame(() => { updateLabelVis(); layoutOverlay(); }); }
+    }
+  };
+  svg.addEventListener('touchend', endTouch);
+  svg.addEventListener('touchcancel', () => {
+    const wasPinch = !!pinch;
+    drag = null; pinch = null;
+    setTimeout(() => svg.classList.remove('dragging'), 0);
+    if (wasPinch && S.sido){ requestAnimationFrame(() => { updateLabelVis(); layoutOverlay(); }); }
+  });
 
   svg.addEventListener('wheel', e => {
     if (!e.ctrlKey && !e.metaKey) return;
