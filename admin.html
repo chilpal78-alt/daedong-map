@@ -1,0 +1,833 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#EFF5F5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0A161D" media="(prefers-color-scheme: dark)">
+<title>대동여지도 관리자</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<style>
+:root{
+  --bg:#EFF5F5; --card:#FCFEFE; --card-2:#F4FAFA; --ink:#14262D; --ink-2:#37515A; --muted:#5C7781;
+  --line:rgba(18,42,50,.12); --line-2:rgba(18,42,50,.06);
+  --brand:#0E5E57; --brand-soft:#DCEFEC; --stamp:#D64531; --stamp-soft:#FBEAE5;
+  --meal:#B95417; --tour:#127458; --market:#B0640A; --stay:#A5326A;
+  --ok:#1B7F5A; --warn:#B0640A; --bad:#C0392B;
+  --shadow:0 1px 2px rgba(14,40,50,.05), 0 16px 36px -26px rgba(14,40,50,.5);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0A161D; --card:#112129; --card-2:#162A34; --ink:#EAF3F5; --ink-2:#C2D6DC; --muted:#8FA9B2;
+    --line:rgba(190,225,235,.14); --line-2:rgba(190,225,235,.07);
+    --brand:#63C9BB; --brand-soft:#123B38; --stamp:#F07A66; --stamp-soft:#40201C;
+    --meal:#F0A066; --tour:#7BD3B6; --market:#E7BE67; --stay:#EB9AC4;
+    --shadow:0 1px 2px rgba(0,0,0,.3), 0 18px 40px -26px rgba(0,0,0,.8);
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:Pretendard,system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-size:14px;line-height:1.45}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none !important}
+a{color:var(--brand)}
+
+/* PIN 잠금 화면 */
+#lock{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(circle at 50% 22%, var(--card-2), var(--bg) 62%)}
+.lock-card{width:min(360px,100%);background:var(--card);border:1px solid var(--line);border-radius:24px;box-shadow:var(--shadow);padding:28px 24px 22px;text-align:center}
+.seal{display:inline-flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:14px;background:var(--stamp);color:#fff;font-family:"Nanum Myeongjo",serif;font-size:26px;font-weight:700;box-shadow:0 6px 16px -8px rgba(214,69,49,.8)}
+.lock-card h1{font-size:19px;margin:14px 0 4px;letter-spacing:-.3px}
+.lock-card p{margin:0 0 18px;color:var(--muted);font-size:12.5px}
+#pinInput{width:100%;height:52px;border-radius:14px;border:1.5px solid var(--line);background:var(--card-2);text-align:center;font-size:26px;letter-spacing:14px;padding-left:14px;outline:none}
+#pinInput:focus{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+#pinGo{width:100%;height:46px;margin-top:12px;border:0;border-radius:14px;background:var(--brand);color:#fff;font-weight:700;font-size:15px}
+#pinErr{min-height:18px;margin-top:10px;color:var(--bad);font-size:12.5px;font-weight:600}
+.lock-hint{margin-top:14px;color:var(--muted);font-size:11.5px}
+
+/* 관리자 레이아웃 */
+#admin{max-width:1280px;margin:0 auto;padding:0 20px 48px}
+#ahead{display:flex;align-items:center;gap:12px;padding:18px 2px 12px;flex-wrap:wrap}
+#ahead .seal{width:40px;height:40px;font-size:20px;border-radius:11px}
+.ahead-t{flex:1;min-width:200px}
+.ahead-t h1{margin:0;font-size:19px;letter-spacing:-.4px}
+.ahead-t p{margin:2px 0 0;font-size:12px;color:var(--muted)}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);font-size:12.5px;font-weight:600;text-decoration:none;color:var(--ink-2)}
+.chip:hover{border-color:var(--brand);color:var(--brand)}
+.chip.ver{background:var(--brand-soft);border-color:transparent;color:var(--brand)}
+
+#anav{display:flex;gap:6px;margin:6px 0 16px;padding:5px;border:1px solid var(--line);border-radius:16px;background:var(--card);width:fit-content;max-width:100%;overflow:auto}
+#anav button{border:0;background:transparent;padding:9px 16px;border-radius:12px;font-weight:700;font-size:13.5px;color:var(--muted);white-space:nowrap}
+#anav button.on{background:var(--brand);color:#fff}
+#anav button .bcount{display:inline-block;margin-left:5px;font-size:11px;opacity:.75}
+
+.kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px;box-shadow:var(--shadow)}
+.kpi .kl{font-size:11.5px;font-weight:700;color:var(--muted);letter-spacing:.2px}
+.kpi .kv{font-size:26px;font-weight:800;letter-spacing:-.6px;margin-top:4px;font-variant-numeric:tabular-nums}
+.kpi .kv small{font-size:12px;font-weight:600;color:var(--muted);margin-left:2px}
+.kpi .ks{font-size:11.5px;color:var(--muted);margin-top:3px}
+.kpi .spark{height:6px;border-radius:99px;background:var(--line-2);margin-top:9px;overflow:hidden}
+.kpi .spark i{display:block;height:100%;border-radius:99px;background:var(--brand)}
+
+.dash-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px;box-shadow:var(--shadow);margin-top:12px}
+.panel:first-child{margin-top:0}
+.panel h3{margin:0 0 12px;font-size:14px;letter-spacing:-.2px;display:flex;align-items:center;gap:8px}
+.panel h3 span{font-weight:600;font-size:11.5px;color:var(--muted)}
+.panel h3 .flex1{flex:1}
+
+.bar-row{display:grid;grid-template-columns:74px 1fr 92px;align-items:center;gap:10px;padding:5px 0;font-size:12.5px}
+.bar-row .bl{font-weight:700}
+.bar-row .bt{height:9px;border-radius:99px;background:var(--line-2);overflow:hidden}
+.bar-row .bt i{display:block;height:100%;border-radius:99px}
+.bar-row .bn{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink-2);font-weight:600}
+.c-meal{background:var(--meal)} .c-tour{background:var(--tour)} .c-market{background:var(--market)} .c-stay{background:var(--stay)}
+.c-naver{background:#03C75A} .c-yt{background:#E5342B} .c-both{background:var(--brand)} .c-none{background:var(--muted)}
+
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{ text-align:left;font-size:11px;color:var(--muted);font-weight:700;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px;border-bottom:1px solid var(--line-2);vertical-align:middle}
+tr:last-child td{border-bottom:0}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.tbl-wrap{overflow:auto;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.tbl-wrap table{min-width:760px}
+.line-bar{height:6px;border-radius:99px;background:var(--line-2);min-width:70px;overflow:hidden}
+.line-bar i{display:block;height:100%;border-radius:99px;background:var(--brand)}
+
+.pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;line-height:1.5;white-space:nowrap}
+.pill.meal{background:rgba(185,84,23,.14);color:var(--meal)}
+.pill.tour{background:rgba(18,116,88,.14);color:var(--tour)}
+.pill.market{background:rgba(176,100,10,.16);color:var(--market)}
+.pill.stay{background:rgba(165,50,106,.14);color:var(--stay)}
+.pill.src-n{background:rgba(3,199,90,.14);color:#0A8F44}
+.pill.src-y{background:rgba(229,52,43,.12);color:#C62A22}
+.pill.src-n{color:#0A8F44}
+@media (prefers-color-scheme: dark){ .pill.src-n{color:#6FE0A0} .pill.src-y{color:#FF8E86} }
+.pill.none{background:var(--line-2);color:var(--muted)}
+.pill.bad{background:rgba(192,57,43,.14);color:var(--bad)}
+.pill.ok{background:rgba(27,127,90,.14);color:var(--ok)}
+
+/* 장소 관리 툴바 */
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.toolbar input[type="search"],.toolbar select,.modal input[type="text"],.modal input[type="number"],.modal select{
+  height:38px;border-radius:11px;border:1.5px solid var(--line);background:var(--card);padding:0 11px;outline:none;font-size:13px
+}
+.toolbar input[type="search"]{flex:1;min-width:180px}
+.toolbar input[type="search"]:focus,.toolbar select:focus,.modal input:focus,.modal select:focus{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+.btn{height:38px;border-radius:11px;border:1.5px solid var(--line);background:var(--card);padding:0 13px;font-size:13px;font-weight:700;color:var(--ink-2);white-space:nowrap}
+.btn:hover{border-color:var(--brand);color:var(--brand)}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.primary:hover{filter:brightness(1.05);color:#fff}
+.btn.danger{color:var(--bad);border-color:rgba(192,57,43,.35)}
+.btn.sm{height:29px;border-radius:9px;padding:0 9px;font-size:11.5px}
+.btn.armed{background:var(--stamp);border-color:var(--stamp);color:#fff}
+.toolbar .spacer{flex:1}
+.count-lbl{font-size:12px;color:var(--muted);font-weight:700;white-space:nowrap}
+
+.pager{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:12px;font-size:12.5px;color:var(--muted);font-weight:600}
+.name-cell{font-weight:700;color:var(--ink);max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.desc-cell{font-size:11px;color:var(--muted);max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.region-cell{white-space:nowrap;font-size:11.5px;color:var(--ink-2)}
+.empty{padding:34px 18px;text-align:center;color:var(--muted);font-size:13px}
+.empty b{display:block;color:var(--ink);font-size:14.5px;margin-bottom:4px}
+.banner{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 14px;border-radius:14px;border:1px dashed var(--line);background:var(--card-2);font-size:12.5px;color:var(--ink-2);margin-bottom:12px}
+.banner b{color:var(--ink)}
+
+/* 모달 */
+#placeModal{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(8,24,30,.5)}
+.modal{width:min(560px,100%);max-height:92vh;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:22px;box-shadow:0 30px 80px -30px rgba(0,0,0,.6);padding:20px 20px 16px}
+.modal h2{margin:0 0 14px;font-size:17px}
+.frow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.frow.one{grid-template-columns:1fr}
+.frow label{display:flex;flex-direction:column;gap:4px;font-size:11.5px;font-weight:700;color:var(--muted)}
+.frow label input,.frow label select{width:100%}
+.checks{display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding:4px 0 8px;font-size:12.5px;font-weight:600}
+.checks label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+
+#atoast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,16px);z-index:80;background:#14262D;color:#fff;padding:10px 16px;border-radius:12px;font-size:13px;font-weight:600;opacity:0;pointer-events:none;transition:.25s;max-width:90vw}
+#atoast.show{opacity:1;transform:translate(-50%,0)}
+
+@media (max-width:860px){
+  .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dash-cols{grid-template-columns:1fr}
+  .frow{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<!-- PIN 잠금 -->
+<div id="lock">
+  <div class="lock-card">
+    <div class="seal" aria-hidden="true">圖</div>
+    <h1>대동여지도 관리자</h1>
+    <p>전국 맛·관광 대동여지도 전용 관리자 페이지</p>
+    <input id="pinInput" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="••••" aria-label="관리자 PIN">
+    <button id="pinGo" type="button">입장</button>
+    <div id="pinErr" role="alert"></div>
+    <div class="lock-hint">기본 PIN 1004 · config.js의 ADMIN_PIN · Supabase 연결 후에는 계정 보호로 교체</div>
+    <div class="lock-hint"><a href="index.html">← 지도로 돌아가기</a></div>
+  </div>
+</div>
+
+<!-- 관리자 화면 -->
+<div id="admin" hidden>
+  <header id="ahead">
+    <div class="seal" aria-hidden="true">圖</div>
+    <div class="ahead-t">
+      <h1>전국 맛·관광 대동여지도 관리자</h1>
+      <p>장소 검수 · 통계 · places-data.js 내보내기 · 제보 승인함</p>
+    </div>
+    <span class="chip ver" id="verChip">web-v1</span>
+    <a class="chip" href="index.html" target="_blank" rel="noopener">지도 보기 ↗</a>
+    <button class="chip" id="logoutBtn" type="button">잠금</button>
+  </header>
+
+  <nav id="anav" role="tablist" aria-label="관리자 메뉴">
+    <button type="button" class="on" data-tab="dash" role="tab" aria-selected="true">대시보드</button>
+    <button type="button" data-tab="places" role="tab" aria-selected="false">장소 관리 <span class="bcount" id="navPlacesCount"></span></button>
+    <button type="button" data-tab="reports" role="tab" aria-selected="false">제보 승인함 <span class="bcount" id="navReportsCount"></span></button>
+  </nav>
+
+  <!-- 대시보드 -->
+  <section id="tabDash" role="tabpanel">
+    <div class="kpi-grid">
+      <div class="kpi"><div class="kl">전체 장소</div><div class="kv"><span id="kTotal">0</span><small>곳</small></div><div class="ks" id="kTotalSub">시·도 16 · 시·군·구 256</div></div>
+      <div class="kpi"><div class="kl">좌표 있음</div><div class="kv"><span id="kCoord">0</span><small>곳</small></div><div class="spark"><i id="kCoordBar" style="width:0%"></i></div><div class="ks" id="kCoordSub">좌표 누락 0곳</div></div>
+      <div class="kpi"><div class="kl">출처 있음</div><div class="kv"><span id="kSrcAny">0</span><small>곳</small></div><div class="ks" id="kSrcSub">네이버 0 · 유튜브 0 · 둘 다 0</div></div>
+      <div class="kpi"><div class="kl">가성비 표시</div><div class="kv"><span id="kValue">0</span><small>곳</small></div><div class="ks" id="kValueSub">무료·1만원 이하 · g:1</div></div>
+    </div>
+
+    <div class="dash-cols">
+      <div class="panel">
+        <h3>분야별 현황 <span>식사 · 관광 · 시장 · 숙박</span></h3>
+        <div id="dashCats"></div>
+      </div>
+      <div class="panel">
+        <h3>출처별 현황 <span>네이버 · 유튜브 · 둘 다 · 없음</span></h3>
+        <div id="dashSrcs"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>시·도별 현황 <span>장소 수 · 분야 · 출처 · 좌표 누락</span></h3>
+      <div class="tbl-wrap"><table id="dashSidoTable">
+        <thead><tr><th>시·도</th><th class="num">전체</th><th class="num">식사</th><th class="num">관광</th><th class="num">시장</th><th class="num">숙박</th><th class="num">네이버</th><th class="num">유튜브</th><th class="num">좌표 누락</th><th>비율</th></tr></thead>
+        <tbody id="dashSidoBody"></tbody>
+      </table></div>
+    </div>
+
+    <div class="panel">
+      <h3>좌표 누락 점검 <span id="coordCheckSub"></span></h3>
+      <div id="coordCheck"></div>
+    </div>
+  </section>
+
+  <!-- 장소 관리 -->
+  <section id="tabPlaces" role="tabpanel" hidden>
+    <div class="toolbar">
+      <input id="apSearch" type="search" placeholder="장소 이름 · 설명 · 시·군·구 검색" aria-label="장소 검색">
+      <select id="apSido" aria-label="시·도"><option value="">모든 시·도</option></select>
+      <select id="apSig" aria-label="시·군·구"><option value="">모든 시·군·구</option></select>
+      <select id="apCat" aria-label="분야">
+        <option value="">모든 분야</option><option value="meal">식사</option><option value="tour">관광</option><option value="market">시장</option><option value="stay">숙박</option>
+      </select>
+      <select id="apSrc" aria-label="출처">
+        <option value="">모든 출처</option><option value="naver">네이버</option><option value="youtube">유튜브</option><option value="both">둘 다</option><option value="none">출처 없음</option>
+      </select>
+      <select id="apCoord" aria-label="좌표">
+        <option value="">좌표 전체</option><option value="yes">좌표 있음</option><option value="no">좌표 누락</option>
+      </select>
+      <button class="btn" id="apReset" type="button">초기화</button>
+    </div>
+    <div class="toolbar">
+      <span class="count-lbl" id="apCount">0곳</span>
+      <span class="count-lbl" id="apDirty"></span>
+      <span class="spacer"></span>
+      <button class="btn" id="apDiscard" type="button" title="관리자 화면에서 고친 내용을 모두 버리고 원본 데이터로 되돌립니다">변경 되돌리기</button>
+      <button class="btn" id="apAdd" type="button">＋ 장소 추가</button>
+      <button class="btn primary" id="apExport" type="button">⬇ places-data.js 내보내기</button>
+    </div>
+    <div class="tbl-wrap">
+      <table id="apTable">
+        <thead><tr><th>ID</th><th>이름 · 설명</th><th>지역</th><th>분야</th><th>가격</th><th>출처</th><th>좌표</th><th>작업</th></tr></thead>
+        <tbody id="apBody"></tbody>
+      </table>
+    </div>
+    <div id="apEmpty" class="empty" hidden><b>조건에 맞는 장소가 없어요</b>검색어나 필터를 바꿔 보세요.</div>
+    <div class="pager">
+      <button class="btn sm" id="apPrev" type="button">‹ 이전</button>
+      <span id="apPage">1 / 1</span>
+      <button class="btn sm" id="apNext" type="button">다음 ›</button>
+    </div>
+  </section>
+
+  <!-- 제보 승인함 -->
+  <section id="tabReports" role="tabpanel" hidden>
+    <div class="banner" id="repBanner"></div>
+    <div class="toolbar">
+      <select id="repStatus" aria-label="제보 상태">
+        <option value="pending">대기(pending)</option><option value="all">전체</option><option value="approved">승인</option><option value="rejected">반려</option>
+      </select>
+      <button class="btn" id="repRefresh" type="button">↻ 새로고침</button>
+      <span class="spacer"></span>
+      <span class="count-lbl" id="repCount"></span>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>일시</th><th>유형</th><th>장소 · 내용</th><th>제보자</th><th>상태</th><th>작업</th></tr></thead>
+        <tbody id="repBody"></tbody>
+      </table>
+    </div>
+    <div id="repEmpty" class="empty" hidden><b>표시할 제보가 없어요</b>사용자 제보가 들어오면 여기에 모입니다.</div>
+  </section>
+</div>
+
+<!-- 장소 추가/수정 모달 -->
+<div id="placeModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="pmTitle">
+    <h2 id="pmTitle">장소 추가</h2>
+    <input id="pmId" type="hidden">
+    <div class="frow">
+      <label>시·군·구 * <select id="pmSig"></select></label>
+      <label>분야 * <select id="pmCat"><option value="meal">식사</option><option value="tour">관광</option><option value="market">시장</option><option value="stay">숙박</option></select></label>
+    </div>
+    <div class="frow one"><label>장소 이름 * <input id="pmName" type="text" maxlength="40" placeholder="예: 황리단길 국수집"></label></div>
+    <div class="frow one"><label>한줄 설명 · 메뉴 (선택) <input id="pmDesc" type="text" maxlength="120" placeholder="예: 한식·국수 · ★4.5 (서현동)"></label></div>
+    <div class="frow">
+      <label>가격대 (선택) <input id="pmPrice" type="text" maxlength="30" placeholder="예: 1~1.5만원 / 무료 / ₩ 저렴"></label>
+      <label>유튜브 채널 (선택) <input id="pmCh" type="text" maxlength="60" placeholder="예: 먹을텐데 · 하이갱스"></label>
+    </div>
+    <div class="frow">
+      <label>위도 (lat) <input id="pmLat" type="number" step="0.000001" placeholder="37.37"></label>
+      <label>경도 (lng) <input id="pmLng" type="number" step="0.000001" placeholder="127.11"></label>
+    </div>
+    <div class="checks">
+      <label><input id="pmValue" type="checkbox"> ₩ 가성비(g:1)</label>
+      <label><input id="pmNaver" type="checkbox"> 출처 네이버</label>
+      <label><input id="pmYoutube" type="checkbox"> 출처 유튜브</label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="pmCancel" type="button">취소</button>
+      <button class="btn primary" id="pmSave" type="button">저장</button>
+    </div>
+  </div>
+</div>
+
+<div id="atoast" role="status" aria-live="polite"></div>
+
+<script src="config.js"></script>
+<script src="cloud.js"></script>
+<script src="map-data.js"></script>
+<script src="places-data.js"></script>
+<script>
+(function(){
+'use strict';
+const M = window.KFTM_MAP, CFG = window.KFTM_CONFIG || {};
+const SEED = (window.KFTM_PLACES || []).map(p => Object.assign({}, p));
+const $ = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+const escMap = {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => escMap[c]);
+const CAT = { meal:'식사', tour:'관광', market:'시장', stay:'숙박' };
+const CAT_KEYS = ['meal','tour','market','stay'];
+const SIDO_ORDER = ['11','26','27','28','12','30','31','36','41','51','43','44','52','47','48','50'];
+const SIDO = {}; M.sido.forEach(s => SIDO[s.c] = s);
+const SIG = {}; M.sgg.forEach(g => SIG[g.c] = g);
+const SIGS_BY_SIDO = {}; M.sgg.forEach(g => { (SIGS_BY_SIDO[g.s] = SIGS_BY_SIDO[g.s] || []).push(g); });
+Object.keys(SIGS_BY_SIDO).forEach(k => SIGS_BY_SIDO[k].sort((a,b)=>a.c.localeCompare(b.c)));
+function sigName(c){
+  if (c === '36110') return '세종특별자치시';
+  let n = SIG[c] ? SIG[c].n : c;
+  if (/시.+구$/.test(n) && n.indexOf('시 ') < 0) n = n.replace('시','시 ');
+  return n;
+}
+function sidoNameOf(c){ return SIG[c] ? SIDO[SIG[c].s].n : ''; }
+function fullName(c){ if (!SIG[c]) return ''; const s = SIDO[SIG[c].s]; return s.n === sigName(c) ? s.n : s.n + ' ' + sigName(c); }
+function catLabel(c){ return CAT[c] || c || '전체'; }
+function num(x){ return (x !== '' && x != null && isFinite(Number(x))) ? Number(x) : null; }
+
+/* ── 관리자 편집 상태 (localStorage 초안) ───────────────────── */
+const STORE_KEY = 'kftm_admin_state_v1';
+let ST = { edits: {}, added: [], deleted: [] };
+function loadState(){
+  try {
+    const o = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+    if (o && typeof o === 'object'){
+      ST.edits = (o.edits && typeof o.edits === 'object') ? o.edits : {};
+      ST.added = Array.isArray(o.added) ? o.added : [];
+      ST.deleted = Array.isArray(o.deleted) ? o.deleted : [];
+    }
+  } catch(e){}
+}
+function saveState(){ try { localStorage.setItem(STORE_KEY, JSON.stringify(ST)); } catch(e){} }
+function currentPlaces(){
+  const del = new Set(ST.deleted);
+  const out = [];
+  SEED.forEach(p => {
+    if (del.has(p.i)) return;
+    out.push(ST.edits[p.i] ? Object.assign({}, p, ST.edits[p.i]) : p);
+  });
+  ST.added.forEach(p => { if (!del.has(p.i)) out.push(p); });
+  return out;
+}
+function dirtyCount(){
+  return Object.keys(ST.edits).length + ST.added.length + ST.deleted.length;
+}
+
+/* ── 토스트 ─────────────────────────────────────────────────── */
+let tT = null;
+function toast(msg){
+  const t = $('#atoast'); if (!t) return;
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(tT); tT = setTimeout(() => t.classList.remove('show'), 3200);
+}
+
+/* ── PIN 잠금 ───────────────────────────────────────────────── */
+function initPin(){
+  const want = String(CFG.ADMIN_PIN || '1004');
+  try { if (sessionStorage.getItem('kftm_admin_ok') === '1'){ showAdmin(); return; } } catch(e){}
+  const inp = $('#pinInput'), err = $('#pinErr');
+  const tryGo = () => {
+    const v = inp.value.trim();
+    if (v === want){
+      try { sessionStorage.setItem('kftm_admin_ok', '1'); } catch(e){}
+      err.textContent = '';
+      showAdmin();
+    } else {
+      err.textContent = 'PIN이 맞지 않습니다. 다시 입력해 주세요.';
+      inp.value = ''; inp.focus();
+    }
+  };
+  $('#pinGo').addEventListener('click', tryGo);
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); tryGo(); } });
+  inp.addEventListener('input', () => { err.textContent = ''; });
+  setTimeout(() => { try { inp.focus(); } catch(e){} }, 60);
+}
+function showAdmin(){
+  $('#lock').hidden = true;
+  $('#admin').hidden = false;
+  if (!$('#admin').dataset.inited){ $('#admin').dataset.inited = '1'; initAdmin(); }
+}
+$('#logoutBtn').addEventListener('click', () => {
+  try { sessionStorage.removeItem('kftm_admin_ok'); } catch(e){}
+  $('#admin').hidden = true; $('#lock').hidden = false;
+  $('#pinInput').value = ''; $('#pinErr').textContent = '';
+  setTimeout(() => { try { $('#pinInput').focus(); } catch(e){} }, 50);
+});
+
+/* ── 탭 ─────────────────────────────────────────────────────── */
+let curTab = 'dash';
+function setTab(tab){
+  curTab = tab;
+  $$('#anav button').forEach(b => { const on = b.dataset.tab === tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
+  $('#tabDash').hidden = tab !== 'dash';
+  $('#tabPlaces').hidden = tab !== 'places';
+  $('#tabReports').hidden = tab !== 'reports';
+  if (tab === 'dash') renderDash();
+  if (tab === 'places') renderPlaces();
+  if (tab === 'reports') loadReports();
+}
+$$('#anav button').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+
+/* ── 대시보드 ───────────────────────────────────────────────── */
+function hasSrc(p, k){ return Array.isArray(p.src) && p.src.indexOf(k) >= 0; }
+function isValue(p){
+  if (p.g === 1) return true;
+  const cat = p.k;
+  if (cat === 'stay') return false;
+  const s = String(p.pr || '');
+  if (/^\s*무료/.test(s) || /저렴/.test(s)) return true;
+  const m = s.match(/(\d[\d,]*(?:\.\d+)?)\s*(만원|천원|원)/);
+  if (!m) return false;
+  const mul = m[2] === '만원' ? 10000 : (m[2] === '천원' ? 1000 : 1);
+  const v = parseFloat(m[1].replace(/,/g,'')) * mul;
+  return v <= 10000;
+}
+function renderDash(){
+  const list = currentPlaces();
+  const total = list.length;
+  const coordOk = list.filter(p => p.lat != null && p.lng != null).length;
+  const coordNo = total - coordOk;
+  const naver = list.filter(p => hasSrc(p,'naver')).length;
+  const yt = list.filter(p => hasSrc(p,'youtube')).length;
+  const both = list.filter(p => hasSrc(p,'naver') && hasSrc(p,'youtube')).length;
+  const none = list.filter(p => !hasSrc(p,'naver') && !hasSrc(p,'youtube')).length;
+  const val = list.filter(isValue).length;
+
+  $('#kTotal').textContent = total;
+  $('#kTotalSub').textContent = '시·도 16 · 시·군·구 256 · 원본 ' + SEED.length + '곳';
+  $('#kCoord').textContent = coordOk;
+  $('#kCoordBar').style.width = (total ? (coordOk / total * 100) : 0).toFixed(1) + '%';
+  $('#kCoordSub').textContent = '좌표 누락 ' + coordNo + '곳 (' + (total ? Math.round(coordNo / total * 100) : 0) + '%)';
+  $('#kSrcAny').textContent = total - none;
+  $('#kSrcSub').textContent = '네이버 ' + naver + ' · 유튜브 ' + yt + ' · 둘 다 ' + both;
+  $('#kValue').textContent = val;
+  $('#kValueSub').textContent = '무료·1만원 이하 · g:1 기준';
+
+  /* 분야별 */
+  $('#dashCats').innerHTML = CAT_KEYS.map(k => {
+    const n = list.filter(p => p.k === k).length;
+    const w = total ? Math.round(n / total * 100) : 0;
+    return '<div class="bar-row"><span class="bl">' + CAT[k] + '</span><span class="bt"><i class="c-' + k + '" style="width:' + w + '%"></i></span><span class="bn">' + n + '곳 <small style="color:var(--muted)">' + w + '%</small></span></div>';
+  }).join('');
+
+  /* 출처별 */
+  const srcRows = [
+    ['네이버', naver, 'c-naver'], ['유튜브', yt, 'c-yt'], ['둘 다', both, 'c-both'], ['출처 없음', none, 'c-none']
+  ];
+  $('#dashSrcs').innerHTML = srcRows.map(r => {
+    const w = total ? Math.round(r[1] / total * 100) : 0;
+    return '<div class="bar-row"><span class="bl">' + r[0] + '</span><span class="bt"><i class="' + r[2] + '" style="width:' + w + '%"></i></span><span class="bn">' + r[1] + '곳 <small style="color:var(--muted)">' + w + '%</small></span></div>';
+  }).join('');
+
+  /* 시·도별 */
+  const rows = SIDO_ORDER.map(sid => {
+    const ps = list.filter(p => SIG[p.c] && SIG[p.c].s === sid);
+    const c = { total: ps.length };
+    CAT_KEYS.forEach(k => c[k] = ps.filter(p => p.k === k).length);
+    c.naver = ps.filter(p => hasSrc(p,'naver')).length;
+    c.youtube = ps.filter(p => hasSrc(p,'youtube')).length;
+    c.noCoord = ps.filter(p => p.lat == null || p.lng == null).length;
+    return { sid: sid, name: SIDO[sid].n, c: c };
+  });
+  $('#dashSidoBody').innerHTML = rows.map(r => {
+    const w = total ? (r.c.total / total * 100) : 0;
+    return '<tr>'
+      + '<td><b>' + esc(r.name) + '</b></td>'
+      + '<td class="num"><b>' + r.c.total + '</b></td>'
+      + '<td class="num">' + r.c.meal + '</td><td class="num">' + r.c.tour + '</td><td class="num">' + r.c.market + '</td><td class="num">' + r.c.stay + '</td>'
+      + '<td class="num">' + r.c.naver + '</td><td class="num">' + r.c.youtube + '</td>'
+      + '<td class="num">' + (r.c.noCoord ? '<span class="pill bad">' + r.c.noCoord + '</span>' : '<span class="pill ok">0</span>') + '</td>'
+      + '<td><div class="line-bar"><i style="width:' + w.toFixed(1) + '%"></i></div></td>'
+      + '</tr>';
+  }).join('');
+
+  /* 좌표 누락 점검 */
+  $('#coordCheckSub').textContent = '좌표 있는 곳 ' + coordOk + '곳 · 누락 ' + coordNo + '곳';
+  const missing = list.filter(p => p.lat == null || p.lng == null);
+  if (!missing.length){
+    $('#coordCheck').innerHTML = '<div class="empty"><b>좌표 누락이 없어요</b>모든 장소에 위도·경도가 들어 있습니다.</div>';
+  } else {
+    const bySig = {};
+    missing.forEach(p => { const k = p.c || '?'; bySig[k] = (bySig[k] || 0) + 1; });
+    const sigRows = Object.keys(bySig).map(c => ({ c: c, n: bySig[c], tot: list.filter(p => p.c === c).length }))
+      .sort((a,b) => b.n - a.n).slice(0, 15);
+    $('#coordCheck').innerHTML =
+      '<div style="font-size:12.5px;color:var(--muted);margin-bottom:10px">좌표가 없는 장소는 <b>장소 관리 → 좌표 누락</b> 필터로 모아 볼 수 있고, 수정에서 위도·경도를 채우면 바로 반영됩니다. '
+      + '아래는 누락이 많은 시·군·구 순입니다.</div>'
+      + '<div style="display:flex;flex-wrap:wrap;gap:8px">'
+      + sigRows.map(r => '<span class="pill none" style="font-size:12px;padding:5px 10px"><b>' + esc(sigName(r.c)) + '</b>&nbsp; 누락 ' + r.n + ' / ' + r.tot + '</span>').join('')
+      + '</div>';
+  }
+  $('#navPlacesCount').textContent = total > 0 ? String(total) : '';
+}
+
+/* ── 장소 관리 ──────────────────────────────────────────────── */
+let page = 1;
+const PAGE_SIZE = 50;
+let delArm = null;
+let apFilter = { q: '', sido: '', sig: '', cat: '', src: '', coord: '' };
+
+function initPlacesFilters(){
+  const sidSel = $('#apSido');
+  SIDO_ORDER.forEach(sid => {
+    const o = document.createElement('option'); o.value = sid; o.textContent = SIDO[sid].n; sidSel.appendChild(o);
+  });
+  fillApSig();
+  sidSel.addEventListener('change', () => { apFilter.sido = sidSel.value; apFilter.sig = ''; fillApSig(); page = 1; renderPlaces(); });
+  $('#apSig').addEventListener('change', e => { apFilter.sig = e.target.value; page = 1; renderPlaces(); });
+  $('#apCat').addEventListener('change', e => { apFilter.cat = e.target.value; page = 1; renderPlaces(); });
+  $('#apSrc').addEventListener('change', e => { apFilter.src = e.target.value; page = 1; renderPlaces(); });
+  $('#apCoord').addEventListener('change', e => { apFilter.coord = e.target.value; page = 1; renderPlaces(); });
+  let t = null;
+  $('#apSearch').addEventListener('input', e => { const v = e.target.value; clearTimeout(t); t = setTimeout(() => { apFilter.q = v.trim(); page = 1; renderPlaces(); }, 80); });
+  $('#apReset').addEventListener('click', () => {
+    apFilter = { q: '', sido: '', sig: '', cat: '', src: '', coord: '' };
+    $('#apSearch').value = ''; $('#apSido').value = ''; $('#apSig').value = ''; $('#apCat').value = ''; $('#apSrc').value = ''; $('#apCoord').value = '';
+    fillApSig(); page = 1; renderPlaces();
+  });
+  $('#apPrev').addEventListener('click', () => { if (page > 1){ page--; renderPlaces(); } });
+  $('#apNext').addEventListener('click', () => { page++; renderPlaces(); });
+  $('#apAdd').addEventListener('click', () => openPlaceModal(null));
+  $('#apExport').addEventListener('click', exportPlacesJs);
+  $('#apDiscard').addEventListener('click', () => {
+    if (!dirtyCount()){ toast('되돌릴 변경이 없어요'); return; }
+    ST = { edits: {}, added: [], deleted: [] }; saveState();
+    toast('관리자 변경을 모두 되돌렸어요 (원본 ' + SEED.length + '곳)');
+    renderDash(); renderPlaces(); updateDirtyLabel();
+  });
+}
+function fillApSig(){
+  const sel = $('#apSig');
+  const sid = apFilter.sido;
+  const list = sid ? (SIGS_BY_SIDO[sid] || []) : M.sgg;
+  sel.innerHTML = '<option value="">모든 시·군·구</option>' + list.map(g => '<option value="' + g.c + '">' + esc(sigName(g.c)) + '</option>').join('');
+  sel.value = apFilter.sig || '';
+}
+function updateDirtyLabel(){
+  const d = dirtyCount();
+  $('#apDirty').textContent = d ? ('미내보내기 변경 ' + d + '건') : '';
+  $('#apDirty').style.color = d ? 'var(--warn)' : '';
+}
+function filteredPlaces(){
+  const list = currentPlaces();
+  const q = apFilter.q.replace(/\s+/g, '').toLowerCase();
+  return list.filter(p => {
+    if (apFilter.sido && (!SIG[p.c] || SIG[p.c].s !== apFilter.sido)) return false;
+    if (apFilter.sig && p.c !== apFilter.sig) return false;
+    if (apFilter.cat && p.k !== apFilter.cat) return false;
+    const sn = hasSrc(p,'naver'), sy = hasSrc(p,'youtube');
+    if (apFilter.src === 'naver' && !sn) return false;
+    if (apFilter.src === 'youtube' && !sy) return false;
+    if (apFilter.src === 'both' && !(sn && sy)) return false;
+    if (apFilter.src === 'none' && (sn || sy)) return false;
+    const hasXY = p.lat != null && p.lng != null;
+    if (apFilter.coord === 'yes' && !hasXY) return false;
+    if (apFilter.coord === 'no' && hasXY) return false;
+    if (q){
+      const hay = (String(p.i) + ' ' + String(p.n || '') + ' ' + String(p.d || '') + ' ' + String(p.pr || '') + ' ' + fullName(p.c)).replace(/\s+/g, '').toLowerCase();
+      if (hay.indexOf(q) < 0) return false;
+    }
+    return true;
+  });
+}
+function renderPlaces(){
+  const list = filteredPlaces();
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+  if (page > totalPages) page = totalPages;
+  if (page < 1) page = 1;
+  const vis = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  $('#apCount').textContent = list.length + '곳' + (list.length !== currentPlaces().length ? ' / 전체 ' + currentPlaces().length + '곳' : '');
+  $('#apPage').textContent = page + ' / ' + totalPages;
+  $('#apPrev').disabled = page <= 1; $('#apNext').disabled = page >= totalPages;
+  updateDirtyLabel();
+  const body = $('#apBody');
+  if (!vis.length){ body.innerHTML = ''; $('#apEmpty').hidden = false; $('#apTable').hidden = true; return; }
+  $('#apEmpty').hidden = true; $('#apTable').hidden = false;
+  body.innerHTML = vis.map(p => {
+    const hasXY = p.lat != null && p.lng != null;
+    const sn = hasSrc(p,'naver'), sy = hasSrc(p,'youtube');
+    const srcPills = (sn ? '<span class="pill src-n">네이버</span> ' : '') + (sy ? '<span class="pill src-y">유튜브</span>' : '') + (!sn && !sy ? '<span class="pill none">없음</span>' : '');
+    const mine = p.i && p.i.charAt(0) === 'c';
+    const edited = !!ST.edits[p.i];
+    const armed = delArm === p.i;
+    return '<tr data-row="' + esc(p.i) + '">'
+      + '<td style="color:var(--muted);font-size:11.5px;white-space:nowrap">' + esc(p.i) + (edited ? ' <span class="pill ok">수정</span>' : '') + '</td>'
+      + '<td><div class="name-cell">' + esc(p.n) + '</div><div class="desc-cell" title="' + esc(p.d) + '">' + esc(p.d || '') + '</div></td>'
+      + '<td class="region-cell">' + esc(fullName(p.c)) + '</td>'
+      + '<td><span class="pill ' + esc(p.k) + '">' + esc(catLabel(p.k)) + '</span></td>'
+      + '<td style="font-size:11.5px;white-space:nowrap">' + esc(p.pr || '') + '</td>'
+      + '<td style="white-space:nowrap">' + srcPills + '</td>'
+      + '<td style="white-space:nowrap">' + (hasXY ? '<span class="pill ok">✓</span>' : '<span class="pill bad">누락</span>') + '</td>'
+      + '<td style="white-space:nowrap"><button class="btn sm" type="button" data-act="edit" data-id="' + esc(p.i) + '">수정</button> '
+      + '<button class="btn sm ' + (armed ? 'armed' : 'danger') + '" type="button" data-act="del" data-id="' + esc(p.i) + '">' + (armed ? '정말 삭제' : '삭제') + '</button></td>'
+      + '</tr>';
+  }).join('');
+}
+$('#apBody').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const id = b.dataset.id, act = b.dataset.act;
+  if (act === 'edit'){
+    const p = currentPlaces().find(x => x.i === id); if (p) openPlaceModal(p);
+  } else if (act === 'del'){
+    if (delArm === id){
+      delArm = null;
+      if (ST.added.some(x => x.i === id)) ST.added = ST.added.filter(x => x.i !== id);
+      else { if (!ST.deleted.includes(id)) ST.deleted.push(id); }
+      delete ST.edits[id];
+      saveState(); toast('장소를 삭제했어요 (내보내기 전까지는 초안)');
+      renderPlaces(); renderDash();
+    } else {
+      delArm = id; renderPlaces();
+      setTimeout(() => { if (delArm === id){ delArm = null; renderPlaces(); } }, 3200);
+    }
+  }
+});
+
+/* ── 장소 추가/수정 모달 ────────────────────────────────────── */
+function fillPmSig(selected){
+  const sel = $('#pmSig');
+  sel.innerHTML = SIDO_ORDER.map(sid => '<optgroup label="' + esc(SIDO[sid].n) + '">' + (SIGS_BY_SIDO[sid] || []).map(g => '<option value="' + g.c + '">' + esc(sigName(g.c)) + '</option>').join('') + '</optgroup>').join('');
+  if (selected) sel.value = selected;
+}
+let pmEditing = null;
+function openPlaceModal(p){
+  pmEditing = p ? p.i : null;
+  $('#pmTitle').textContent = p ? '장소 수정' : '장소 추가';
+  fillPmSig(p ? p.c : (apFilter.sig || ''));
+  $('#pmId').value = p ? p.i : '';
+  $('#pmCat').value = p && CAT[p.k] ? p.k : 'tour';
+  $('#pmName').value = p ? (p.n || '') : '';
+  $('#pmDesc').value = p ? (p.d || '') : '';
+  $('#pmPrice').value = p ? (p.pr || '') : '';
+  $('#pmCh').value = p ? (p.ch || '') : '';
+  $('#pmLat').value = p && p.lat != null ? p.lat : '';
+  $('#pmLng').value = p && p.lng != null ? p.lng : '';
+  $('#pmValue').checked = !!(p && p.g === 1);
+  $('#pmNaver').checked = !!(p && hasSrc(p,'naver'));
+  $('#pmYoutube').checked = !!(p && hasSrc(p,'youtube'));
+  $('#placeModal').hidden = false;
+  setTimeout(() => { try { $('#pmName').focus(); } catch(e){} }, 60);
+}
+function closePlaceModal(){ $('#placeModal').hidden = true; pmEditing = null; }
+$('#pmCancel').addEventListener('click', closePlaceModal);
+$('#placeModal').addEventListener('click', e => { if (e.target.id === 'placeModal') closePlaceModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#placeModal').hidden) closePlaceModal(); });
+
+function nextId(){
+  let max = 0;
+  SEED.concat(ST.added).forEach(p => { const m = /^p(\d+)$/.exec(String(p.i || '')); if (m) max = Math.max(max, parseInt(m[1], 10)); });
+  return 'p' + String(max + 1).padStart(3, '0');
+}
+$('#pmSave').addEventListener('click', () => {
+  const name = $('#pmName').value.trim();
+  const sig = $('#pmSig').value;
+  if (!name){ toast('장소 이름을 적어 주세요'); try { $('#pmName').focus(); } catch(e){} return; }
+  if (!sig){ toast('시·군·구를 골라 주세요'); return; }
+  const latS = $('#pmLat').value.trim(), lngS = $('#pmLng').value.trim();
+  const lat = latS === '' ? null : Number(latS), lng = lngS === '' ? null : Number(lngS);
+  if (latS !== '' && !(isFinite(lat) && lat > 32 && lat < 40)){ toast('위도는 33~39 사이 숫자로 적어 주세요'); return; }
+  if (lngS !== '' && !(isFinite(lng) && lng > 123 && lng < 133)){ toast('경도는 124~132 사이 숫자로 적어 주세요'); return; }
+  if ((lat == null) !== (lng == null)){ toast('위도·경도는 둘 다 채우거나 둘 다 비워 주세요'); return; }
+  const src = [];
+  if ($('#pmNaver').checked) src.push('naver');
+  if ($('#pmYoutube').checked) src.push('youtube');
+  const base = {
+    i: pmEditing || nextId(),
+    c: sig,
+    k: $('#pmCat').value,
+    n: name.slice(0, 40),
+    d: $('#pmDesc').value.trim().slice(0, 120),
+    pr: $('#pmPrice').value.trim().slice(0, 30)
+  };
+  if (lat != null){ base.lat = Number(lat.toFixed(6)); base.lng = Number(lng.toFixed(6)); }
+  if ($('#pmValue').checked) base.g = 1;
+  if (src.length) base.src = src;
+  if (src.indexOf('youtube') >= 0 && $('#pmCh').value.trim()) base.ch = $('#pmCh').value.trim().slice(0, 60);
+
+  if (pmEditing){
+    if (ST.added.some(x => x.i === pmEditing)){
+      ST.added = ST.added.map(x => x.i === pmEditing ? base : x);
+    } else {
+      const orig = SEED.find(x => x.i === pmEditing);
+      if (orig){
+        /* 원본 필드 순서 유지: 바뀐 값 전체를 편집본으로 저장 */
+        ST.edits[pmEditing] = base;
+      }
+    }
+    toast('장소를 수정했어요 (내보내기 전까지는 초안)');
+  } else {
+    ST.added.push(base);
+    toast('‘' + base.n + '’ 장소를 추가했어요 → places-data.js 내보내기로 반영하세요');
+  }
+  saveState(); closePlaceModal();
+  renderPlaces(); renderDash();
+});
+
+/* ── places-data.js 내보내기 ────────────────────────────────── */
+function exportPlacesJs(){
+  const list = currentPlaces();
+  const js = 'window.KFTM_PLACES=' + JSON.stringify(list) + ';\n';
+  const blob = new Blob([js], { type: 'application/javascript;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'places-data.js';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 1200);
+  toast('places-data.js 내보내기 완료 — ' + list.length + '곳');
+}
+
+/* ── 제보 승인함 ────────────────────────────────────────────── */
+let repLoaded = false;
+function cloudOn(){ return !!(window.KFTM_CLOUD && window.KFTM_CLOUD.enabled && window.KFTM_CLOUD.enabled()); }
+function repBannerHtml(){
+  if (!cloudOn()){
+    return '<b>Supabase 연결 대기 중</b> · <code>config.js</code>에 <code>SUPABASE_ANON_KEY</code>를 넣고 <code>schema.sql</code>의 <code>place_reports</code> 테이블을 적용하면 사용자 제보가 여기에 표시됩니다. 지금은 UI 미리보기 상태입니다.';
+  }
+  return '<b>Supabase 연결됨</b> · 프로젝트 <code>' + esc(String(CFG.SUPABASE_URL || '').replace(/^https?:\/\//, '')) + '</code> · <code>place_reports</code> 테이블에서 제보를 읽습니다.';
+}
+function repTypeLabel(t){
+  const m = { new:'새 장소 제보', closed:'폐업 신고', wrong:'정보 오류', info:'정보 수정' };
+  return m[t] || t || '제보';
+}
+function renderReports(rows, err){
+  $('#repBanner').innerHTML = repBannerHtml();
+  const body = $('#repBody');
+  if (err){
+    body.innerHTML = '';
+    $('#repEmpty').hidden = false;
+    $('#repEmpty').innerHTML = '<b>제보를 불러오지 못했어요</b>' + esc(String(err));
+    $('#repCount').textContent = '';
+    return;
+  }
+  rows = rows || [];
+  $('#repCount').textContent = rows.length + '건';
+  if (!rows.length){
+    body.innerHTML = '';
+    $('#repEmpty').hidden = false;
+    $('#repEmpty').innerHTML = '<b>표시할 제보가 없어요</b>' + (cloudOn() ? '사용자 제보가 들어오면 여기에 모입니다.' : 'Supabase 연결 후 사용자 제보가 여기에 표시됩니다.');
+    return;
+  }
+  $('#repEmpty').hidden = true;
+  body.innerHTML = rows.map(r => {
+    const st = r.status || 'pending';
+    const stCls = st === 'approved' ? 'ok' : (st === 'rejected' ? 'bad' : 'none');
+    const content = r.message || (r.payload ? JSON.stringify(r.payload) : '');
+    const place = r.place_id ? ('<div style="font-size:11px;color:var(--muted)">' + esc(r.place_id) + '</div>') : '';
+    return '<tr data-rep="' + esc(r.id || '') + '">'
+      + '<td style="white-space:nowrap;font-size:11.5px">' + esc(String(r.created_at || '').replace('T', ' ').slice(0, 16)) + '</td>'
+      + '<td><span class="pill none">' + esc(repTypeLabel(r.report_type || r.type)) + '</span></td>'
+      + '<td style="max-width:340px"><b>' + esc(r.place_name || content || '') + '</b>' + place + '</td>'
+      + '<td style="font-size:11.5px">' + esc(r.reporter_name || r.reporter_email || (r.user_id ? String(r.user_id).slice(0, 8) : '익명')) + '</td>'
+      + '<td><span class="pill ' + stCls + '">' + esc(st) + '</span></td>'
+      + '<td style="white-space:nowrap">'
+      + '<button class="btn sm" type="button" data-ract="approve" data-id="' + esc(r.id || '') + '">승인</button> '
+      + '<button class="btn sm danger" type="button" data-ract="reject" data-id="' + esc(r.id || '') + '">반려</button>'
+      + '</td></tr>';
+  }).join('');
+}
+function loadReports(){
+  $('#repBanner').innerHTML = repBannerHtml();
+  if (!cloudOn()){ renderReports([], null); repLoaded = true; return; }
+  $('#repCount').textContent = '불러오는 중…';
+  const status = $('#repStatus').value;
+  window.KFTM_CLOUD.fetchReports(status).then(res => {
+    repLoaded = true;
+    if (res && res.ok) renderReports(res.rows, null);
+    else renderReports([], (res && res.error) || '연결 오류');
+  }).catch(e => renderReports([], String(e && e.message || e)));
+}
+$('#repRefresh').addEventListener('click', loadReports);
+$('#repStatus').addEventListener('change', loadReports);
+$('#repBody').addEventListener('click', e => {
+  const b = e.target.closest('[data-ract]'); if (!b) return;
+  const id = b.dataset.id, act = b.dataset.ract;
+  if (!cloudOn() || !id) return;
+  window.KFTM_CLOUD.updateReport(id, act === 'approve' ? 'approved' : 'rejected').then(res => {
+    if (res && res.ok){ toast(act === 'approve' ? '제보를 승인 표시했어요' : '제보를 반려 표시했어요'); loadReports(); }
+    else toast('처리하지 못했어요: ' + ((res && res.error) || '오류'));
+  });
+});
+
+/* ── 시작 ───────────────────────────────────────────────────── */
+function initAdmin(){
+  loadState();
+  $('#verChip').textContent = CFG.APP_VERSION || 'web-v1';
+  initPlacesFilters();
+  $('#repStatus').value = 'pending';
+  $('#repBanner').innerHTML = repBannerHtml();
+  const tab = (new URLSearchParams(location.search)).get('tab');
+  setTab(tab === 'places' || tab === 'reports' ? tab : 'dash');
+  updateDirtyLabel();
+}
+initPin();
+})();
+</script>
+</body>
+</html>
