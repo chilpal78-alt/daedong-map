@@ -8,7 +8,7 @@
 window.KFTM_CONFIG = {
   SUPABASE_URL: "https://dlsmnpvhcwwqeytwsukk.supabase.co",
   SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRsc21ucHZoY3d3cWV5dHdzdWtrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNDM3NTMsImV4cCI6MjExMzYxOTc1M30.nPUL6VBJoo6FjP76v9SrLAdtDW_eEDS3kTCYv_ZjIsU",
-  NAVER_MAP_CLIENT_ID: "",
+  NAVER_MAP_CLIENT_ID: "gva6nxco08",
   NEARBY_API_BASE: "",
   APP_VERSION: "web-v1",
   /* 관리자 페이지(admin.html)의 화면 잠금용 PIN. 실제 데이터 보호는 Supabase RLS가 담당합니다. */
