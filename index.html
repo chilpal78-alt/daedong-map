@@ -977,7 +977,7 @@ body[data-tab="stats"] #app{padding-bottom:calc(140px + env(safe-area-inset-bott
 .near-cond:empty{display:none}
 #nearResult{display:flex; flex-direction:column; gap:11px}
 #nearResult[hidden]{display:none}
-.near-sort{margin-top:-2px; padding:0 2px}
+.near-sort{margin-top:-2px; padding:0 2px; flex-wrap:wrap; row-gap:6px}
 .nbanner{border-radius:22px; padding:16px 16px 14px; color:#EAF7FA; background:linear-gradient(140deg,#0F2F3D 0%,#0E5E57 58%,#15806F 100%); box-shadow:0 16px 34px -20px rgba(6,24,32,.9); position:relative; overflow:hidden}
 @media (prefers-color-scheme: dark){ .nbanner{background:linear-gradient(140deg,#123B4A 0%,#0E4B47 58%,#115A50 100%)} }
 .nbanner::after{content:""; position:absolute; right:-40px; bottom:-80px; width:230px; height:170px; border-radius:50%; background:radial-gradient(closest-side, rgba(255,255,255,.13), rgba(255,255,255,0)); pointer-events:none}
@@ -1542,7 +1542,7 @@ const S = {
   U: 1, delArmed: null,
   modal: {mode:'add', id:null, cat:'tour'},
   disc: null, discSeq: 0, pmaps: new Set(), discAdded: new Set(),
-  near: { gps:null, radius:3000, lastNum:3000, kind:'tour', value:false, cuis:'all', loading:false, data:null, err:null, openMap:null, seq:0, added:new Set(), locating:false, shown:6, qkey:null, fresh:false, sort:'dist' },
+  near: { gps:null, radius:3000, lastNum:3000, kind:'tour', value:false, cuis:'all', loading:false, data:null, err:null, openMap:null, seq:0, added:new Set(), locating:false, shown:6, qkey:null, fresh:false, sort:'naver' },
   vb: { x0:0, y0:0, w:0, h:0 },
 };
 try {
@@ -1553,13 +1553,15 @@ try {
   const ssrc = sessionStorage.getItem('kftm_ssrc'); if (ssrc === 'all' || ssrc === 'naver' || ssrc === 'youtube') S.sheetSrc = ssrc;
   const scu = sessionStorage.getItem('kftm_scuis'); if (scu === 'korean' || scu === 'chinese' || scu === 'japanese' || scu === 'western' || scu === 'meat' || scu === 'noodle' || scu === 'cafe') S.sheetCuis = scu;
   if (S.cat !== 'meal') S.sheetCuis = 'all';
-  const np = JSON.parse(sessionStorage.getItem('kftm_near') || 'null');
+  /* 이전 저장(kftm_near)의 정렬은 ‘가까운 순’이었으므로 정렬은 새 키(kftm_near2)의 값만 따른다 — 첫 화면은 항상 네이버 먼저 */
+  const npNew = sessionStorage.getItem('kftm_near2');
+  const np = JSON.parse(npNew || sessionStorage.getItem('kftm_near') || 'null');
   if (np && typeof np === 'object'){
     if ([0,1000,3000,5000,10000,20000].indexOf(+np.radius) >= 0) S.near.radius = +np.radius;
     if ([1000,3000,5000,10000,20000].indexOf(+np.num) >= 0) S.near.lastNum = +np.num;
     if (['all','tour','meal','cafe','indoor','market'].indexOf(np.kind) >= 0) S.near.kind = np.kind;
     if (np.value) S.near.value = true;
-    if (np.sort === 'rating' || np.sort === 'dist') S.near.sort = np.sort;
+    if (npNew && (np.sort === 'rating' || np.sort === 'dist' || np.sort === 'naver')) S.near.sort = np.sort;
   }
 } catch(e) {}
 const NEAR_KIND_LBL = { all:'전체', tour:'가볼 곳', meal:'인기 맛집', cafe:'카페', indoor:'실내 공간', market:'전통시장' };
@@ -3033,7 +3035,8 @@ function renderDiscPanel(){
     return;
   }
   const data = d.data || {};
-  const places = data.places || [];
+  /* 시·군 창 실시간 결과도 네이버 최우선 — 둘 다 → 네이버 → 카카오, 같은 등급 안에서는 가까운 순 */
+  const places = discPlacesSorted(data.places || []);
   const catLabel = data.cat === 'all' ? '맛집·관광·시장' : (CAT[data.cat] ? CAT[data.cat].label : '장소');
   let h = '';
   if (data.weather) h += weatherStrip(data.weather, data);
@@ -3371,7 +3374,7 @@ function localDiscover(sig, cat){
 
 /* ── 전국 맛집·명소 검색 (주변 탭 · /api/nearby) ──────────── */
 function nearSavePrefs(){
-  try { sessionStorage.setItem('kftm_near', JSON.stringify({ radius: S.near.radius, num: S.near.lastNum, kind: S.near.kind, value: !!S.near.value, sort: S.near.sort === 'rating' ? 'rating' : 'dist' })); } catch(e){}
+  try { sessionStorage.setItem('kftm_near2', JSON.stringify({ radius: S.near.radius, num: S.near.lastNum, kind: S.near.kind, value: !!S.near.value, sort: nearSortMode() })); } catch(e){}
 }
 /* 반경 '전체'(radius 0)일 때만 보여 주는 도움말 */
 function nearRadiusHint(){
@@ -3590,14 +3593,24 @@ function nearCard(p){
     + '<button class="mini nadd-btn' + (added ? ' added' : '') + '" type="button" data-nact="nadd" data-id="' + esc(p.id) + '"' + (added ? ' title="다시 누르면 내 지도에서 빼요"' : '') + '>' + (added ? '✓ 담음' : '＋ 내 지도에 담기') + '</button>'
     + '</div></article>';
 }
-/* 주변 검색 결과 정렬 — 가까운 순(기본) · 별점순(별점 → 리뷰수 → 거리) */
+/* 출처 우선순위 — 둘 다(0) → 네이버(1) → 카카오(2) → 저장 지도 등 기타(3) */
+function nearSourceRank(p){
+  const s = String((p && (p.source_short || p.source)) || '').trim();
+  if (s === '둘 다' || s === '카카오+네이버' || s === '네이버+카카오') return 0;
+  if (s === '네이버') return 1;
+  if (s === '카카오') return 2;
+  return 3;
+}
+/* 주변 검색 결과 정렬 — 네이버 우선(기본: 둘 다 → 네이버 → 카카오, 같은 등급 안 거리순) · 거리순 · 별점순 */
+function nearSortMode(){ return S.near.sort === 'rating' ? 'rating' : (S.near.sort === 'dist' ? 'dist' : 'naver'); }
 function nearPlacesSorted(){
   const d = S.near.data; if (!d) return [];
   let places = (d.places || []).slice();
   if (S.near.value) places = places.filter(isValuePlace);
   const dist = p => { const v = Number(p.distance_m); return isFinite(v) ? v : Infinity; };
   const rate = p => { const v = Number(p.rating); return (p.rating != null && p.rating !== '' && isFinite(v)) ? v : -1; };
-  if (S.near.sort === 'rating'){
+  const mode = nearSortMode();
+  if (mode === 'rating'){
     places.sort((a, b) => {
       const ar = rate(a), br = rate(b);
       if (br !== ar) return br - ar;
@@ -3605,8 +3618,17 @@ function nearPlacesSorted(){
       if (bc !== ac) return bc - ac;
       return dist(a) - dist(b);
     });
-  } else {
+  } else if (mode === 'dist'){
     places.sort((a, b) => {
+      const da = dist(a), db = dist(b);
+      if (da !== db) return da - db;
+      return rate(b) - rate(a);
+    });
+  } else {
+    /* 기본: 네이버 최우선 — 둘 다 → 네이버 → 카카오, 같은 출처 안에서는 가까운 거리순 */
+    places.sort((a, b) => {
+      const ra = nearSourceRank(a), rb = nearSourceRank(b);
+      if (ra !== rb) return ra - rb;
       const da = dist(a), db = dist(b);
       if (da !== db) return da - db;
       return rate(b) - rate(a);
@@ -3614,11 +3636,23 @@ function nearPlacesSorted(){
   }
   return places;
 }
+/* 시·군 실시간(discover) 결과 정렬 — 둘 다 → 네이버 → 카카오, 같은 등급 안에서는 가까운 순 */
+function discPlacesSorted(list){
+  return (list || []).slice().sort((a, b) => {
+    const ra = nearSourceRank(a), rb = nearSourceRank(b);
+    if (ra !== rb) return ra - rb;
+    const da = Number(a.distance_m), db = Number(b.distance_m);
+    const fa = isFinite(da) ? da : Infinity, fb = isFinite(db) ? db : Infinity;
+    if (fa !== fb) return fa - fb;
+    return 0;
+  });
+}
 function nearSortBar(){
-  const s = S.near.sort === 'rating' ? 'rating' : 'dist';
+  const s = nearSortMode();
   return '<div class="near-sort sortbar" role="group" aria-label="결과 정렬">'
     + '<span class="slbl">정렬</span>'
-    + '<button class="spill' + (s === 'dist' ? ' on' : '') + '" type="button" data-nsort="dist" aria-pressed="' + (s === 'dist') + '">가까운 순</button>'
+    + '<button class="spill' + (s === 'naver' ? ' on' : '') + '" type="button" data-nsort="naver" aria-pressed="' + (s === 'naver') + '">네이버 먼저</button>'
+    + '<button class="spill' + (s === 'dist' ? ' on' : '') + '" type="button" data-nsort="dist" aria-pressed="' + (s === 'dist') + '">거리순</button>'
     + '<button class="spill' + (s === 'rating' ? ' on' : '') + '" type="button" data-nsort="rating" aria-pressed="' + (s === 'rating') + '"><span class="sic" aria-hidden="true">★</span>별점순</button>'
     + '</div>';
 }
@@ -3654,8 +3688,8 @@ function renderNear(){
     }
   }
   h += '<p class="near-note">' + (rAll
-    ? '지역 전체의 장소를 출발지에서 가까운 순으로 골랐어요 · 도보·차 시간은 직선거리로 어림한 예상치예요.'
-    : '반경 안의 장소를 직선거리 기준으로 골랐어요 · 도보·차 시간은 직선거리로 어림한 예상치예요.')
+    ? '지역 전체의 장소를 ' + (nearSortMode() === 'naver' ? '네이버 결과(둘 다 → 네이버 → 카카오) 우선, 같은 출처 안에서는 가까운 순' : '출발지에서 가까운 순') + '으로 골랐어요 · 도보·차 시간은 직선거리로 어림한 예상치예요.'
+    : '반경 안의 장소를 ' + (nearSortMode() === 'naver' ? '네이버 결과 우선, 같은 출처 안에서는 가까운 순' : '직선거리 기준') + '으로 골랐어요 · 도보·차 시간은 직선거리로 어림한 예상치예요.')
     + (d.local ? ' · 내장 저장 장소(684곳) 기준 로컬 검색' : '') + '</p>';
   el.innerHTML = h;
   mountNcpMaps(el);
@@ -3803,30 +3837,48 @@ function nearStamp(btn, id){
   }
   afterLiveStamp();
 }
+/* 위치 조회 — 응답이 빠른 네트워크·실내 위치(PC 와이파이 등)를 먼저 시도하고,
+   위치를 못 잡거나 늦으면(code 2·3) 정확도 우선(GPS)으로 한 번 더 시도한다. */
+function geoLocate(onOk, onErr){
+  const fast = { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 };
+  const precise = { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 };
+  let retried = false;
+  const fail = function(err){
+    if (!retried && (!err || err.code === 2 || err.code === 3)){
+      retried = true;
+      try { navigator.geolocation.getCurrentPosition(onOk, function(err2){ onErr(err2 || err || null); }, precise); return; } catch(e){}
+    }
+    onErr(err || null);
+  };
+  try { navigator.geolocation.getCurrentPosition(onOk, fail, fast); }
+  catch(e){ fail(null); }
+}
+function geoErrText(err){
+  if (err && err.code === 1) return '위치 권한이 꺼져 있어요. 브라우저·기기 설정에서 위치를 허용한 뒤 다시 눌러 주세요.';
+  if (err && err.code === 2) return '지금은 위치를 확인할 수 없어요. PC라면 Windows 설정 → 개인정보 및 보안 → 위치에서 ‘위치 서비스’를 켜 주세요.';
+  if (err && err.code === 3) return '위치 확인이 늦어지고 있어요. 다시 한 번 눌러 주세요.';
+  return '위치를 가져오지 못했어요. 잠시 후 다시 눌러 주세요.';
+}
 function nearLocate(){
   if (S.near.locating) return;
   if (!navigator.geolocation){ toast('이 기기나 브라우저에서는 위치를 사용할 수 없어요.'); return; }
   S.near.locating = true;
+  toast('위치를 찾는 중이에요…');
   if (!(S.near.radius > 0)){ S.near.radius = S.near.lastNum || 3000; paintNear(); nearUpdateCond(); nearSavePrefs(); }
   const chip = $('#nPresetGps'); if (chip) chip.classList.add('on');
   const finish = () => { S.near.locating = false; };
-  try {
-    navigator.geolocation.getCurrentPosition(function(pos){
-      finish();
-      const la = pos.coords.latitude, lo = pos.coords.longitude;
-      if (!(la > 32.0 && la < 40.0 && lo > 123.5 && lo < 133.0)){ toast('대한민국 밖의 위치예요. 국내에 계실 때 다시 눌러 주세요.'); updateNearChips(); return; }
-      S.near.gps = { lat: la, lng: lo };
-      $('#nearOrigin').value = '';
-      updateNearChips(); nearUpdateCond();
-      nearSearch();
-    }, function(err){
-      finish(); updateNearChips();
-      if (err && err.code === 1) toast('위치 권한이 꺼져 있어요. 기기 설정에서 위치를 허용한 뒤 다시 눌러 주세요.');
-      else if (err && err.code === 2) toast('지금은 위치를 확인할 수 없어요. 잠시 후 다시 눌러 주세요.');
-      else if (err && err.code === 3) toast('위치 확인이 늦어지고 있어요. 다시 한 번 눌러 주세요.');
-      else toast('위치를 가져오지 못했어요. 잠시 후 다시 눌러 주세요.');
-    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
-  } catch(e){ finish(); updateNearChips(); toast('위치 기능을 열지 못했어요.'); }
+  geoLocate(function(pos){
+    finish();
+    const la = pos.coords.latitude, lo = pos.coords.longitude;
+    if (!(la > 32.0 && la < 40.0 && lo > 123.5 && lo < 133.0)){ toast('대한민국 밖의 위치예요. 국내에 계실 때 다시 눌러 주세요.'); updateNearChips(); return; }
+    S.near.gps = { lat: la, lng: lo };
+    $('#nearOrigin').value = '';
+    updateNearChips(); nearUpdateCond();
+    nearSearch();
+  }, function(err){
+    finish(); updateNearChips();
+    toast(geoErrText(err));
+  });
 }
 function sigFromLatLng(lat, lng){
   try {
@@ -4199,21 +4251,17 @@ function locateMe(){
   if (S.locating) return;
   if (!navigator.geolocation){ toast('이 기기나 브라우저에서는 위치를 사용할 수 없어요.'); return; }
   S.locating = true;
+  toast('위치를 찾는 중이에요…');
   const btn = $('#gpsBtn'); btn.classList.add('loading');
   let done = false;
   const finish = () => { if (done) return; done = true; S.locating = false; btn.classList.remove('loading'); };
-  try {
-    navigator.geolocation.getCurrentPosition(function(pos){
-      finish();
-      try { onLocated(pos.coords.latitude, pos.coords.longitude); } catch(e){ toast('위치를 지도에 표시하지 못했어요.'); }
-    }, function(err){
-      finish();
-      if (err && err.code === 1) toast('위치 권한이 꺼져 있어요. 기기 설정에서 위치를 허용한 뒤 다시 눌러 주세요.');
-      else if (err && err.code === 2) toast('지금은 위치를 확인할 수 없어요. 잠시 후 다시 눌러 주세요.');
-      else if (err && err.code === 3) toast('위치 확인이 늦어지고 있어요. 다시 한 번 눌러 주세요.');
-      else toast('위치를 가져오지 못했어요. 잠시 후 다시 눌러 주세요.');
-    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
-  } catch(e){ finish(); toast('위치 기능을 열지 못했어요.'); }
+  geoLocate(function(pos){
+    finish();
+    try { onLocated(pos.coords.latitude, pos.coords.longitude); } catch(e){ toast('위치를 지도에 표시하지 못했어요.'); }
+  }, function(err){
+    finish();
+    toast(geoErrText(err));
+  });
 }
 function onLocated(lat, lon){
   if (!(lat > 32.0 && lat < 40.0 && lon > 123.5 && lon < 133.0)){
@@ -4474,7 +4522,7 @@ function bindEvents(){
   $('#nearGo').addEventListener('click', () => nearSearch());
   $('#nearResult').addEventListener('click', e => {
     const sb = e.target.closest('[data-nsort]');
-    if (sb){ S.near.sort = sb.dataset.nsort === 'rating' ? 'rating' : 'dist'; nearSavePrefs(); renderNear(); return; }
+    if (sb){ const ns = sb.dataset.nsort; S.near.sort = ns === 'rating' ? 'rating' : (ns === 'dist' ? 'dist' : 'naver'); nearSavePrefs(); renderNear(); return; }
     const b = e.target.closest('[data-nact]'); if (!b) return;
     const act = b.dataset.nact, id = b.dataset.id;
     if (act === 'nmap') nearToggleMap(b, id);
