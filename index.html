@@ -862,7 +862,10 @@ body[data-tab="map"].cat-on #dock{background:linear-gradient(to top, rgba(239,24
 .dmenu{margin:2px 0 0; font-size:12.5px; font-weight:700; color:var(--ink); line-height:1.45; overflow-wrap:anywhere}
 .dmenu .dlbl{display:inline-block; font-size:10.5px; font-weight:800; color:var(--brand); background:var(--brand-soft); border-radius:6px; padding:1px 5px; margin-right:6px; vertical-align:1px}
 .dmeta{display:flex; gap:4px 7px; flex-wrap:wrap; margin-top:5px; font-size:11.5px; color:var(--ink-2); font-weight:700; align-items:center}
-.drow{display:flex; gap:6px; flex-wrap:wrap; margin-top:8px}
+.drow{display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; max-width:100%}
+.drow .mini{flex:0 1 auto; min-width:0; max-width:100%; box-sizing:border-box; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; justify-content:center}
+@media (max-width: 420px){ .drow{gap:5px} .drow .mini{padding:0 9px; font-size:11.5px} }
+@media (min-width: 760px){ .drow .mini{padding:0 12px} }
 .mini.gmap{color:var(--brand); border-color:var(--brand); background:var(--brand-soft)}
 .mini.added{background:var(--brand); border-color:var(--brand); color:#F4FCFA}
 @media (prefers-color-scheme: dark){ .mini.added{color:#06201C} }
@@ -2989,8 +2992,7 @@ function discCard(p){
   const open = !!(S.disc && S.disc.openMap === p.id);
   let badges = '';
   if (p.status_ko === '영업중') badges += '<span class="stpill open">영업중</span>';
-  else if (p.status_ko) badges += '<span class="stpill closed">' + esc(p.status_ko) + '</span>';
-  else badges += '<span class="stpill none">영업정보 없음</span>';
+  else if (p.status_ko && p.status_ko !== '영업정보 없음') badges += '<span class="stpill closed">' + esc(p.status_ko) + '</span>';
   if (p.rating != null) badges += '<span class="rtpill">★ ' + Number(p.rating).toFixed(1) + (p.rating_count ? ' <i>(' + p.rating_count + ')</i>' : '') + '</span>';
   if (isValuePlace(p)) badges += '<span class="value-badge">가성비</span>';
   let meta = [];
@@ -3562,8 +3564,7 @@ function nearCard(p){
   const open = S.near.openMap === p.id;
   let badges = '';
   if (p.status_ko === '영업중') badges += '<span class="stpill open">영업중</span>';
-  else if (p.status_ko) badges += '<span class="stpill closed">' + esc(p.status_ko) + '</span>';
-  else badges += '<span class="stpill none">영업정보 없음</span>';
+  else if (p.status_ko && p.status_ko !== '영업정보 없음') badges += '<span class="stpill closed">' + esc(p.status_ko) + '</span>';
   if (p.rating != null) badges += '<span class="rtpill">★ ' + Number(p.rating).toFixed(1) + (p.rating_count ? ' <i>(' + p.rating_count + ')</i>' : '') + '</span>';
   if (isValuePlace(p)) badges += '<span class="value-badge">가성비</span>';
   const hh = p.hours_short || p.hours_today;
