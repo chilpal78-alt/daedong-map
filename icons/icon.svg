@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#DCEBEF"/>
+      <stop offset="1" stop-color="#C3DDE5"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#sea)"/>
+  <path d="M84 360c40-26 74-26 112 0s74 26 112 0 74-26 120 0v70H84z" fill="#0E5E57" opacity=".14"/>
+  <path d="M152 132h208c18 0 32 14 32 32v170c0 22-18 40-40 40H160c-22 0-40-18-40-40V164c0-18 14-32 32-32z" fill="#0E5E57"/>
+  <path d="M140 190c46-30 90-38 132-16 34 18 62 18 96-6v58c-34 24-62 24-96 6-42-22-86-14-132 16z" fill="#EFF5F5" opacity=".9"/>
+  <path d="M140 268c46-30 90-38 132-16 34 18 62 18 96-6v42c-34 24-62 24-96 6-42-22-86-14-132 16z" fill="#EFF5F5" opacity=".65"/>
+  <circle cx="376" cy="376" r="70" fill="#D64531"/>
+  <circle cx="376" cy="376" r="58" fill="none" stroke="#FBEAE5" stroke-width="5" opacity=".85"/>
+  <text x="376" y="398" text-anchor="middle" font-family="Noto Serif CJK KR, serif" font-size="70" font-weight="700" fill="#FBEAE5">圖</text>
+</svg>
