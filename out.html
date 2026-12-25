@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>지도 여는 중… · 대동여지도</title>
+<style>
+  :root{
+    --paper:#F6F4EC; --card:#FFFFFF; --ink:#17323A; --ink2:#4B6268; --muted:#7C8F93;
+    --brand:#0F5E6B; --brand2:#0B4A55; --line:#DCE4E2; --gold:#B9892F; --ok:#0F7B45; --err:#B23A2E;
+    --ring:rgba(15,94,107,.18);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --paper:#0D1A20; --card:#13262E; --ink:#E7F1F2; --ink2:#A9C0C4; --muted:#7F989D;
+      --brand:#5BC7D4; --brand2:#8ADBE4; --line:#22404A; --gold:#E3B75B; --ok:#5FD08E; --err:#F08A7E;
+      --ring:rgba(91,199,212,.18);
+    }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%}
+  body{
+    font-family: Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+    background:
+      radial-gradient(1200px 500px at 50% -10%, var(--ring), transparent 62%),
+      var(--paper);
+    color:var(--ink);
+    min-height:100dvh; display:flex; align-items:center; justify-content:center;
+    padding:calc(22px + env(safe-area-inset-top)) 18px calc(26px + env(safe-area-inset-bottom));
+    -webkit-text-size-adjust:100%;
+  }
+  .card{
+    width:100%; max-width:420px; background:var(--card); border:1px solid var(--line);
+    border-radius:22px; padding:30px 22px 24px; text-align:center;
+    box-shadow:0 22px 46px -30px rgba(9,38,46,.45), inset 0 1px 0 rgba(255,255,255,.5);
+  }
+  .seal{
+    width:58px; height:58px; margin:0 auto 14px; border-radius:16px;
+    display:grid; place-items:center; font-size:30px; line-height:1;
+    background:linear-gradient(160deg, rgba(15,94,107,.14), rgba(15,94,107,.05));
+    border:1px solid var(--line);
+  }
+  h1{margin:0; font-size:21px; font-weight:800; letter-spacing:-.02em}
+  .sub{margin:8px 0 0; font-size:13.5px; line-height:1.6; color:var(--ink2); word-break:keep-all}
+  .spinwrap{display:flex; justify-content:center; margin:22px 0 6px}
+  .spinner{
+    width:44px; height:44px; border-radius:50%;
+    border:3.5px solid var(--line); border-top-color:var(--brand);
+    animation:spin .9s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .status{margin:10px 0 0; font-size:13px; font-weight:700; color:var(--brand); letter-spacing:-.01em; min-height:18px}
+  .target{
+    margin:12px 0 0; padding:10px 12px; border:1px dashed var(--line); border-radius:14px;
+    font-size:13px; color:var(--ink2); font-weight:700; word-break:break-word; display:none;
+  }
+  .target.on{display:block}
+  .btns{margin-top:18px; display:flex; flex-direction:column; gap:10px}
+  .btn{
+    display:flex; align-items:center; justify-content:center; min-height:48px; padding:0 16px;
+    border-radius:14px; text-decoration:none; font-size:15px; font-weight:800; letter-spacing:-.01em;
+    color:#fff; background:var(--brand); border:1px solid transparent;
+  }
+  .btn:active{transform:translateY(1px)}
+  .btn.ghost{background:transparent; color:var(--brand); border-color:var(--line)}
+  .btn.hide{display:none}
+  .foot{margin:16px 0 0; font-size:11.5px; color:var(--muted); line-height:1.6}
+  .err{color:var(--err)}
+</style>
+</head>
+<body>
+<main class="card" aria-live="polite">
+  <div class="seal" aria-hidden="true">🧭</div>
+  <h1 id="title">지도 여는 중…</h1>
+  <p class="sub" id="sub">방금 누른 곳의 지도 주소를 확인하고 있어요.</p>
+
+  <div class="spinwrap" id="spinwrap"><div class="spinner" role="progressbar" aria-label="지도 여는 중"></div></div>
+  <p class="status" id="status">잠시만 기다려 주세요</p>
+
+  <div class="target" id="target"></div>
+
+  <div class="btns">
+    <a class="btn hide" id="openBtn" href="#">지도 열기</a>
+    <a class="btn ghost" id="homeBtn" href="https://map.naver.com/" hidden>네이버지도 홈으로</a>
+  </div>
+
+  <p class="foot">대동여지도 · 지도 링크 안내</p>
+</main>
+
+<script>
+(function(){
+  'use strict';
+  var SB_URL = 'https://dlsmnpvhcwwqeytwsukk.supabase.co';
+  var SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRsc21ucHZoY3d3cWV5dHdzdWtrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNDM3NTMsImV4cCI6MjExMzYxOTc1M30.nPUL6VBJoo6FjP76v9SrLAdtDW_eEDS3kTCYv_ZjIsU';
+  var TABLE = SB_URL + '/rest/v1/map_go?id=eq.latest&select=url,label,provider,created_at';
+  var ALLOWED = ['map.naver.com','map.kakao.com','www.google.com','google.com','maps.google.com','maps.app.goo.gl'];
+  var FRESH_MS = 90 * 1000;      /* 마지막 저장이 이 안이면 방금 누른 것으로 본다 */
+  var WAIT_MS = 6500;            /* 저장이 늦게 도착할 때를 대비해 다시 묻는 시간 */
+  var POLL_MS = 350;
+
+  var $ = function(id){ return document.getElementById(id); };
+  var titleEl = $('title'), subEl = $('sub'), statusEl = $('status'), spinEl = $('spinwrap'),
+      targetEl = $('target'), openBtn = $('openBtn'), homeBtn = $('homeBtn');
+  var startedAt = Date.now();
+  var finished = false;
+  var lastGood = null;   /* 신선하지 않아도 호스트가 올바른 최근 목적지 */
+
+  var NAMES = { naver: '네이버지도', kakao: '카카오맵', google: '구글맵' };
+
+  function safeUrl(u){
+    if (typeof u !== 'string' || u.length > 2048) return '';
+    if (u.slice(0, 8).toLowerCase() !== 'https://') return '';
+    try {
+      var x = new URL(u);
+      if (x.protocol !== 'https:') return '';
+      if (ALLOWED.indexOf(x.hostname.toLowerCase()) < 0) return '';
+      return x.href;
+    } catch (e) { return ''; }
+  }
+  function providerName(row, url){
+    if (row && NAMES[row.provider]) return NAMES[row.provider];
+    try {
+      var h = new URL(url).hostname.toLowerCase();
+      if (h.indexOf('naver') >= 0) return '네이버지도';
+      if (h.indexOf('kakao') >= 0) return '카카오맵';
+      if (h.indexOf('google') >= 0) return '구글맵';
+    } catch (e) {}
+    return '지도';
+  }
+  function ageMs(row){
+    var t = Date.parse(row && row.created_at ? row.created_at : '');
+    if (!isFinite(t)) return Infinity;
+    return Date.now() - t;
+  }
+
+  function go(row, url){
+    if (finished) return;
+    finished = true;
+    var nm = providerName(row, url);
+    titleEl.textContent = nm + ' 여는 중…';
+    subEl.textContent = '잠시 후 지도 앱이나 지도 페이지로 이동해요.';
+    statusEl.textContent = (row && row.label) ? row.label : '';
+    var shown = (row && row.label) ? String(row.label) : '';
+    if (shown){ targetEl.textContent = shown; targetEl.classList.add('on'); }
+    spinEl.style.display = 'none';
+    openBtn.href = url;
+    openBtn.classList.remove('hide');
+    openBtn.textContent = nm + ' 열기';
+    homeBtn.hidden = false;
+    try { location.replace(url); } catch (e) {}
+  }
+
+  function fail(){
+    if (finished) return;
+    finished = true;
+    spinEl.style.display = 'none';
+    statusEl.textContent = '';
+    if (lastGood){
+      go(lastGood.row, lastGood.url);
+      return;
+    }
+    titleEl.textContent = '지도를 열지 못했어요';
+    titleEl.classList.add('err');
+    subEl.textContent = '대동여지도로 돌아가 지도 버튼을 다시 눌러 주세요.';
+    targetEl.classList.remove('on');
+    homeBtn.hidden = false;
+  }
+
+  function attempt(){
+    if (finished) return;
+    var ctl = window.AbortController ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function(){ try { ctl.abort(); } catch (e) {} }, 4000) : null;
+    fetch(TABLE, {
+      method: 'GET',
+      cache: 'no-store',
+      headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY },
+      signal: ctl ? ctl.signal : undefined
+    }).then(function(r){
+      if (timer) clearTimeout(timer);
+      if (!r.ok) throw new Error('http ' + r.status);
+      return r.json();
+    }).then(function(rows){
+      if (finished) return;
+      var row = (Array.isArray(rows) && rows.length) ? rows[0] : null;
+      var url = row ? safeUrl(row.url) : '';
+      if (url) lastGood = { row: row, url: url };
+      if (url && ageMs(row) <= FRESH_MS){ go(row, url); return; }
+      retry();
+    }).catch(function(){
+      if (timer) clearTimeout(timer);
+      retry();
+    });
+  }
+
+  function retry(){
+    if (finished) return;
+    if (Date.now() - startedAt >= WAIT_MS){ fail(); return; }
+    statusEl.textContent = '지도 주소를 확인하고 있어요…';
+    setTimeout(attempt, POLL_MS);
+  }
+
+  attempt();
+})();
+</script>
+</body>
+</html>
