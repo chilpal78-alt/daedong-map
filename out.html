@@ -95,15 +95,18 @@
 <script>
 (function(){
   'use strict';
-  /* 대동여지도 지도 링크 중계 페이지 (2026-12-26 · 순수 nmap:// · kakaomap:// 앱 직행 교체)
+  /* 대동여지도 지도 링크 중계 페이지 (2026-12-26 · 3사 모두 자동 앱 직행 — 네이버 nmap:// · 카카오 kakaomap:// · 구글 geo:)
      미니앱 카드의 지도 링크는 모두 이 주소 하나를 href 로 갖고, 누른 순간
      목적지 URL 을 Supabase map_go(id='latest') 한 줄에 저장한다.
      이 페이지는 그 한 줄을 읽어 허용된 지도 호스트일 때만 이동한다.
-     Android 는 지도 앱 직행 스킴을 쓴다 — 네이버지도 nmap://search?query=...&appname=daedong-map,
-     카카오맵 kakaomap://search?q=..., 구글맵 intent://(...S.browser_fallback_url 없음).
-     순수 앱 스킴은 1회만 자동 시도하고, 큰 '○○ 앱으로 열기' 버튼 1탭과
-     '웹 브라우저로 열기'(검증된 https 원본) 버튼을 항상 함께 보여 준다.
-     intent:// 는 자동 이동하지 않는다(브라우저 폴백으로 웹이 강제로 열리지 않게). */
+     Android 는 지도 앱 직행 스킴을 쓰고 3사 모두 1회 자동 location.replace(appLink) 로 시도한다 —
+     · 네이버지도  nmap://search?query=...&appname=daedong-map
+     · 카카오맵    kakaomap://search?q=...
+     · 구글맵      www.google.com/maps/search/?api=1&query=<lat>,<lng> → geo:<lat>,<lng>?q=<lat>,<lng>
+                   www.google.com/maps/search/?api=1&query=<텍스트>  → geo:0,0?q=<텍스트>
+                   그 밖의 구글 지도 링크(maps.app.goo.gl · maps.google.com 등) → intent://...(폴백 없음, 자동 시도)
+     자동 시도가 안 되거나 앱이 없어도 페이지가 남아, 큰 '○○ 앱으로 열기' 버튼 1탭과
+     '웹 브라우저로 열기'(검증된 https 원본) 버튼을 항상 함께 보여 준다. */
   var SB_URL = 'https://dlsmnpvhcwwqeytwsukk.supabase.co';
   var SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRsc21ucHZoY3d3cWV5dHdzdWtrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNDM3NTMsImV4cCI6MjExMzYxOTc1M30.nPUL6VBJoo6FjP76v9SrLAdtDW_eEDS3kTCYv_ZjIsU';
   var TABLE = SB_URL + '/rest/v1/map_go?id=eq.latest&select=url,label,provider,created_at';
@@ -166,10 +169,31 @@
   /* safeUrl 검증을 통과한 https URL 하나만 받아 Android 지도 앱 직행 링크를 만든다.
      · 네이버지도 검색  map.naver.com/p/search/<q>  → nmap://search?query=<q>&appname=daedong-map
      · 카카오맵 검색    map.kakao.com/link/search/<q> → kakaomap://search?q=<q>
-     · 구글맵           intent://...#Intent;scheme=https;package=com.google.android.apps.maps;end
+     · 구글맵 검색      www.google.com/maps/search/?api=1&query=<lat>,<lng> → geo:<lat>,<lng>?q=<lat>,<lng>
+                        www.google.com/maps/search/?api=1&query=<텍스트>  → geo:0,0?q=<텍스트>   (좌표는 엄격 정규식 검증)
+     · 구글맵 그 밖     maps.app.goo.gl · maps.google.com · 그 밖의 /maps/ 경로
+                        → intent://...#Intent;scheme=https;package=com.google.android.apps.maps;end
                         (S.browser_fallback_url 없음 — 웹은 '웹 브라우저로 열기' 버튼이 담당)
-     검색어는 검증된 URL 의 path 조각을 requote() 해서만 넣는다(오픈 리다이렉트·인젝션 차단).
+     검색어는 검증된 URL 의 path 조각·query 값을 requote()/encodeURIComponent 로 다시 인코딩해서만 넣는다
+     (오픈 리다이렉트·인젝션 차단).
      앱 스킴이 없는 경로(네이버 place, 카카오 비검색, 구글 비지도)는 '' 를 돌려 웹 https 로 연다. */
+  var COORD_RE = /^-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?$/;   /* 위도,경도 — 영문자·공백·#·; 불허 */
+  /* URL 의 search 에서 query= 값(퍼센트 인코딩 원문)만 꺼낸다 */
+  function queryParam(search){
+    var s = String(search || '');
+    if (s.charAt(0) === '?') s = s.slice(1);
+    var parts = s.split('&');
+    for (var i = 0; i < parts.length; i++){
+      var eq = parts[i].indexOf('=');
+      if (eq > 0 && parts[i].slice(0, eq) === 'query') return parts[i].slice(eq + 1);
+    }
+    return '';
+  }
+  /* query 값을 한 번 풀어 앞뒤 공백을 다듬는다. '%' 가 깨진 값이면 null */
+  function decodeQuery(raw){
+    try { return decodeURIComponent(String(raw).replace(/\+/g, ' ')).trim(); }
+    catch (e) { return null; }
+  }
   function buildAppLink(u){
     var x;
     try { x = new URL(u); } catch (e) { return ''; }
@@ -188,17 +212,23 @@
       if (!kq) return '';
       return 'kakaomap://search?q=' + kq;
     }
+    if ((h === 'www.google.com' || h === 'google.com') && (p === '/maps/search' || p === '/maps/search/')){
+      var gv = decodeQuery(queryParam(x.search));
+      if (gv){
+        if (COORD_RE.test(gv)) return 'geo:' + gv + '?q=' + gv;
+        try {
+          var gq = encodeURIComponent(gv);
+          if (gq) return 'geo:0,0?q=' + gq;
+        } catch (e) {}
+      }
+      /* query 없음 · 깨진 % → 아래 intent:// 로 안전하게 폴백 */
+    }
     if (h === 'maps.app.goo.gl' || h === 'maps.google.com' ||
         ((h === 'www.google.com' || h === 'google.com') && (p === '/maps' || p.indexOf('/maps/') === 0))){
       return 'intent://' + rest +
              '#Intent;scheme=https;package=com.google.android.apps.maps;end';
     }
     return '';
-  }
-  /* 자동으로 1회만 열어 볼 수 있는 순수 앱 스킴인지 (nmap://, kakaomap://).
-     intent:// 는 자동 이동하지 않는다 — 큰 버튼 1탭으로만 연다. */
-  function isPureScheme(link){
-    return link.indexOf('nmap://') === 0 || link.indexOf('kakaomap://') === 0;
   }
 
   function setTarget(row){
@@ -231,11 +261,9 @@
     finished = true;
     var nm = providerName(row, url);
     var link = IS_ANDROID ? buildAppLink(url) : '';
-    var auto = !!link && isPureScheme(link);
-    titleEl.textContent = link ? (auto ? nm + ' 앱 여는 중…' : nm + ' 앱으로 열기') : nm + ' 여는 중…';
+    titleEl.textContent = link ? nm + ' 앱 여는 중…' : nm + ' 여는 중…';
     subEl.textContent = link
-      ? (auto ? '앱이 자동으로 열리지 않으면 아래 큰 버튼을 한 번 눌러 주세요.'
-              : '아래 큰 버튼을 한 번 누르면 ' + nm + ' 앱으로 바로 열려요.')
+      ? '앱이 자동으로 열리지 않으면 아래 큰 버튼을 한 번 눌러 주세요.'
       : '잠시 후 지도 앱이나 지도 페이지로 이동해요.';
     statusEl.textContent = (row && row.label) ? String(row.label) : '';
     spinEl.style.display = 'none';
@@ -243,9 +271,9 @@
     homeBtn.hidden = false;
     showButtons(nm, url, link, '');
     if (link){
-      /* 순수 앱 스킴만 1회 자동 시도 — 앱이 없거나 막혀도 페이지가 남아
-         큰 버튼(1탭)과 '웹 브라우저로 열기' 버튼을 그대로 쓸 수 있다. */
-      if (auto){ try { location.replace(link); } catch (e) {} }
+      /* 3사(네이버·카카오·구글) 모두 앱 링크를 1회 자동으로 시도한다 —
+         앱이 없거나 막혀도 페이지가 남아 큰 버튼(1탭)과 '웹 브라우저로 열기' 버튼을 그대로 쓸 수 있다. */
+      try { location.replace(link); } catch (e) {}
     } else {
       try { location.replace(url); } catch (e) {}
     }
