@@ -8,13 +8,13 @@
 <style>
   :root{
     --paper:#F6F4EC; --card:#FFFFFF; --ink:#17323A; --ink2:#4B6268; --muted:#7C8F93;
-    --brand:#0F5E6B; --brand2:#0B4A55; --line:#DCE4E2; --gold:#B9892F; --ok:#0F7B45; --err:#B23A2E;
+    --brand:#0F5E6B; --brand2:#0B4A55; --line:#DCE4E2; --ok:#0F7B45; --err:#B23A2E;
     --ring:rgba(15,94,107,.18);
   }
   @media (prefers-color-scheme: dark){
     :root{
       --paper:#0D1A20; --card:#13262E; --ink:#E7F1F2; --ink2:#A9C0C4; --muted:#7F989D;
-      --brand:#5BC7D4; --brand2:#8ADBE4; --line:#22404A; --gold:#E3B75B; --ok:#5FD08E; --err:#F08A7E;
+      --brand:#5BC7D4; --brand2:#8ADBE4; --line:#22404A; --ok:#5FD08E; --err:#F08A7E;
       --ring:rgba(91,199,212,.18);
     }
   }
@@ -91,12 +91,16 @@
 <script>
 (function(){
   'use strict';
+  /* 대동여지도 지도 링크 중계 페이지 (2026-12-26)
+     미니앱 카드의 지도 링크는 모두 이 주소 하나를 href 로 갖고, 누른 순간
+     목적지 URL 을 Supabase map_go(id='latest') 한 줄에 저장한다.
+     이 페이지는 그 한 줄을 읽어 허용된 지도 호스트일 때만 이동한다. */
   var SB_URL = 'https://dlsmnpvhcwwqeytwsukk.supabase.co';
   var SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRsc21ucHZoY3d3cWV5dHdzdWtrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNDM3NTMsImV4cCI6MjExMzYxOTc1M30.nPUL6VBJoo6FjP76v9SrLAdtDW_eEDS3kTCYv_ZjIsU';
   var TABLE = SB_URL + '/rest/v1/map_go?id=eq.latest&select=url,label,provider,created_at';
   var ALLOWED = ['map.naver.com','map.kakao.com','www.google.com','google.com','maps.google.com','maps.app.goo.gl'];
-  var FRESH_MS = 90 * 1000;      /* 마지막 저장이 이 안이면 방금 누른 것으로 본다 */
-  var WAIT_MS = 6500;            /* 저장이 늦게 도착할 때를 대비해 다시 묻는 시간 */
+  var FRESH_MS = 10 * 60 * 1000;   /* 마지막 저장이 이 안이면 방금 누른 것으로 본다 */
+  var WAIT_MS = 6500;              /* 저장이 늦게 도착할 때를 대비해 다시 묻는 시간 */
   var POLL_MS = 350;
 
   var $ = function(id){ return document.getElementById(id); };
@@ -140,9 +144,8 @@
     var nm = providerName(row, url);
     titleEl.textContent = nm + ' 여는 중…';
     subEl.textContent = '잠시 후 지도 앱이나 지도 페이지로 이동해요.';
-    statusEl.textContent = (row && row.label) ? row.label : '';
-    var shown = (row && row.label) ? String(row.label) : '';
-    if (shown){ targetEl.textContent = shown; targetEl.classList.add('on'); }
+    statusEl.textContent = (row && row.label) ? String(row.label) : '';
+    if (row && row.label){ targetEl.textContent = String(row.label); targetEl.classList.add('on'); }
     spinEl.style.display = 'none';
     openBtn.href = url;
     openBtn.classList.remove('hide');
@@ -156,15 +159,21 @@
     finished = true;
     spinEl.style.display = 'none';
     statusEl.textContent = '';
-    if (lastGood){
-      go(lastGood.row, lastGood.url);
-      return;
-    }
-    titleEl.textContent = '지도를 열지 못했어요';
+    titleEl.textContent = '자동으로 열지 못했어요';
     titleEl.classList.add('err');
     subEl.textContent = '대동여지도로 돌아가 지도 버튼을 다시 눌러 주세요.';
-    targetEl.classList.remove('on');
     homeBtn.hidden = false;
+    if (lastGood){
+      var nm = providerName(lastGood.row, lastGood.url);
+      var lb = (lastGood.row && lastGood.row.label) ? (' (' + lastGood.row.label + ')') : '';
+      if (lastGood.row && lastGood.row.label){ targetEl.textContent = String(lastGood.row.label); targetEl.classList.add('on'); }
+      openBtn.href = lastGood.url;
+      openBtn.textContent = '마지막으로 누른 ' + nm + ' 열기' + lb;
+      openBtn.classList.remove('hide');
+    } else {
+      targetEl.classList.remove('on');
+      openBtn.classList.add('hide');
+    }
   }
 
   function attempt(){
