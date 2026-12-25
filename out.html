@@ -95,12 +95,15 @@
 <script>
 (function(){
   'use strict';
-  /* 대동여지도 지도 링크 중계 페이지 (2026-12-26 · 지도 앱 직행 intent:// 업그레이드)
+  /* 대동여지도 지도 링크 중계 페이지 (2026-12-26 · 순수 nmap:// · kakaomap:// 앱 직행 교체)
      미니앱 카드의 지도 링크는 모두 이 주소 하나를 href 로 갖고, 누른 순간
      목적지 URL 을 Supabase map_go(id='latest') 한 줄에 저장한다.
      이 페이지는 그 한 줄을 읽어 허용된 지도 호스트일 때만 이동한다.
-     Android 는 지도 앱으로 바로 열리도록 intent:// 를 만들고(자동 시도 + 큰 1탭 버튼),
-     앱이 없거나 막히면 S.browser_fallback_url 과 '웹 브라우저로 열기' 버튼이 https 로 이어 준다. */
+     Android 는 지도 앱 직행 스킴을 쓴다 — 네이버지도 nmap://search?query=...&appname=daedong-map,
+     카카오맵 kakaomap://search?q=..., 구글맵 intent://(...S.browser_fallback_url 없음).
+     순수 앱 스킴은 1회만 자동 시도하고, 큰 '○○ 앱으로 열기' 버튼 1탭과
+     '웹 브라우저로 열기'(검증된 https 원본) 버튼을 항상 함께 보여 준다.
+     intent:// 는 자동 이동하지 않는다(브라우저 폴백으로 웹이 강제로 열리지 않게). */
   var SB_URL = 'https://dlsmnpvhcwwqeytwsukk.supabase.co';
   var SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRsc21ucHZoY3d3cWV5dHdzdWtrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNDM3NTMsImV4cCI6MjExMzYxOTc1M30.nPUL6VBJoo6FjP76v9SrLAdtDW_eEDS3kTCYv_ZjIsU';
   var TABLE = SB_URL + '/rest/v1/map_go?id=eq.latest&select=url,label,provider,created_at';
@@ -108,7 +111,7 @@
   var FRESH_MS = 10 * 60 * 1000;   /* 마지막 저장이 이 안이면 방금 누른 것으로 본다 */
   var WAIT_MS = 6500;              /* 저장이 늦게 도착할 때를 대비해 다시 묻는 시간 */
   var POLL_MS = 350;
-  var APPNAME = 'https%3A%2F%2Fchilpal78-alt.github.io';  /* 네이버지도 앱 intent 의 appname */
+  var APPNAME = 'daedong-map';  /* 네이버지도 nmap:// 스킴의 appname — URL 이 아닌 짧은 앱 식별자 */
   /* Android 판별 (2026-12-26 확장): UA 에 Android 가 있거나, 삼성 인터넷 '데스크톱 모드'처럼
      UA 가 X11; Linux x86_64 로 와도 터치 기기(손가락 입력)이거나 SamsungBrowser 면 Android 로 본다.
      maxTouchPoints·matchMedia 가 없는 환경에서도 안전하게 동작해야 한다. */
@@ -160,44 +163,42 @@
   function requote(s){
     try { return encodeURIComponent(decodeURIComponent(s)); } catch (e) { return ''; }
   }
-  /* safeUrl 검증을 통과한 https URL 하나만 받아 Android 지도 앱 intent:// 를 만든다.
-     검색어·폴백 URL 모두 검증된 URL 에서만 파싱한다(오픈 리다이렉트·인젝션 차단).
-     만들 수 없으면 '' 를 돌려주고 웹으로 연다. */
-  function buildIntent(u){
+  /* safeUrl 검증을 통과한 https URL 하나만 받아 Android 지도 앱 직행 링크를 만든다.
+     · 네이버지도 검색  map.naver.com/p/search/<q>  → nmap://search?query=<q>&appname=daedong-map
+     · 카카오맵 검색    map.kakao.com/link/search/<q> → kakaomap://search?q=<q>
+     · 구글맵           intent://...#Intent;scheme=https;package=com.google.android.apps.maps;end
+                        (S.browser_fallback_url 없음 — 웹은 '웹 브라우저로 열기' 버튼이 담당)
+     검색어는 검증된 URL 의 path 조각을 requote() 해서만 넣는다(오픈 리다이렉트·인젝션 차단).
+     앱 스킴이 없는 경로(네이버 place, 카카오 비검색, 구글 비지도)는 '' 를 돌려 웹 https 로 연다. */
+  function buildAppLink(u){
     var x;
     try { x = new URL(u); } catch (e) { return ''; }
     if (x.protocol !== 'https:') return '';
     var h = x.hostname.toLowerCase();
     if (ALLOWED.indexOf(h) < 0) return '';
     var rest = h + x.pathname + x.search;   /* 스킴·fragment 를 뺀 원본 조각 */
-    var fallback = encodeURIComponent(x.href);
     var p = x.pathname;
-    if (h === 'map.naver.com'){
-      if (p.indexOf('/p/search/') === 0){
-        var q = requote(p.slice('/p/search/'.length));
-        if (!q) return '';
-        return 'intent://search?query=' + q + '&appname=' + APPNAME +
-               '#Intent;scheme=nmap;package=com.nhn.android.nmap;S.browser_fallback_url=' + fallback + ';end';
-      }
-      return 'intent://' + rest +
-             '#Intent;scheme=https;package=com.nhn.android.nmap;S.browser_fallback_url=' + fallback + ';end';
+    if (h === 'map.naver.com' && p.indexOf('/p/search/') === 0){
+      var q = requote(p.slice('/p/search/'.length));
+      if (!q) return '';
+      return 'nmap://search?query=' + q + '&appname=' + APPNAME;
     }
-    if (h === 'map.kakao.com'){
-      if (p.indexOf('/link/search/') === 0){
-        var kq = requote(p.slice('/link/search/'.length));
-        if (!kq) return '';
-        return 'intent://search?q=' + kq +
-               '#Intent;scheme=kakaomap;package=net.daum.android.map;S.browser_fallback_url=' + fallback + ';end';
-      }
-      return 'intent://' + rest +
-             '#Intent;scheme=https;package=net.daum.android.map;S.browser_fallback_url=' + fallback + ';end';
+    if (h === 'map.kakao.com' && p.indexOf('/link/search/') === 0){
+      var kq = requote(p.slice('/link/search/'.length));
+      if (!kq) return '';
+      return 'kakaomap://search?q=' + kq;
     }
     if (h === 'maps.app.goo.gl' || h === 'maps.google.com' ||
         ((h === 'www.google.com' || h === 'google.com') && (p === '/maps' || p.indexOf('/maps/') === 0))){
       return 'intent://' + rest +
-             '#Intent;scheme=https;package=com.google.android.apps.maps;S.browser_fallback_url=' + fallback + ';end';
+             '#Intent;scheme=https;package=com.google.android.apps.maps;end';
     }
     return '';
+  }
+  /* 자동으로 1회만 열어 볼 수 있는 순수 앱 스킴인지 (nmap://, kakaomap://).
+     intent:// 는 자동 이동하지 않는다 — 큰 버튼 1탭으로만 연다. */
+  function isPureScheme(link){
+    return link.indexOf('nmap://') === 0 || link.indexOf('kakaomap://') === 0;
   }
 
   function setTarget(row){
@@ -229,17 +230,25 @@
     if (finished) return;
     finished = true;
     var nm = providerName(row, url);
-    var intent = IS_ANDROID ? buildIntent(url) : '';
-    titleEl.textContent = intent ? nm + ' 앱 여는 중…' : nm + ' 여는 중…';
-    subEl.textContent = intent
-      ? '앱이 자동으로 열리지 않으면 아래 큰 버튼을 한 번 눌러 주세요.'
+    var link = IS_ANDROID ? buildAppLink(url) : '';
+    var auto = !!link && isPureScheme(link);
+    titleEl.textContent = link ? (auto ? nm + ' 앱 여는 중…' : nm + ' 앱으로 열기') : nm + ' 여는 중…';
+    subEl.textContent = link
+      ? (auto ? '앱이 자동으로 열리지 않으면 아래 큰 버튼을 한 번 눌러 주세요.'
+              : '아래 큰 버튼을 한 번 누르면 ' + nm + ' 앱으로 바로 열려요.')
       : '잠시 후 지도 앱이나 지도 페이지로 이동해요.';
     statusEl.textContent = (row && row.label) ? String(row.label) : '';
     spinEl.style.display = 'none';
     setTarget(row);
     homeBtn.hidden = false;
-    showButtons(nm, url, intent, '');
-    try { location.replace(intent || url); } catch (e) {}
+    showButtons(nm, url, link, '');
+    if (link){
+      /* 순수 앱 스킴만 1회 자동 시도 — 앱이 없거나 막혀도 페이지가 남아
+         큰 버튼(1탭)과 '웹 브라우저로 열기' 버튼을 그대로 쓸 수 있다. */
+      if (auto){ try { location.replace(link); } catch (e) {} }
+    } else {
+      try { location.replace(url); } catch (e) {}
+    }
   }
 
   function fail(){
@@ -253,13 +262,13 @@
     if (lastGood){
       var nm = providerName(lastGood.row, lastGood.url);
       var lb = (lastGood.row && lastGood.row.label) ? (' (' + lastGood.row.label + ')') : '';
-      var intent = IS_ANDROID ? buildIntent(lastGood.url) : '';
+      var link = IS_ANDROID ? buildAppLink(lastGood.url) : '';
       setTarget(lastGood.row);
-      subEl.textContent = intent
+      subEl.textContent = link
         ? '아래 버튼을 누르면 지도 앱으로 바로 열려요.'
         : '대동여지도로 돌아가 지도 버튼을 다시 눌러 주세요.';
-      if (intent){
-        showButtons(nm, lastGood.url, intent, '마지막으로 누른 ');
+      if (link){
+        showButtons(nm, lastGood.url, link, '마지막으로 누른 ');
         openBtn.textContent = '마지막으로 누른 ' + nm + ' 앱으로 열기' + lb;
       } else {
         showButtons(nm, lastGood.url, '', '마지막으로 누른 ');
