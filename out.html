@@ -109,7 +109,17 @@
   var WAIT_MS = 6500;              /* 저장이 늦게 도착할 때를 대비해 다시 묻는 시간 */
   var POLL_MS = 350;
   var APPNAME = 'https%3A%2F%2Fchilpal78-alt.github.io';  /* 네이버지도 앱 intent 의 appname */
-  var IS_ANDROID = /Android/i.test((navigator && navigator.userAgent) || '');
+  /* Android 판별 (2026-12-26 확장): UA 에 Android 가 있거나, 삼성 인터넷 '데스크톱 모드'처럼
+     UA 가 X11; Linux x86_64 로 와도 터치 기기(손가락 입력)이거나 SamsungBrowser 면 Android 로 본다.
+     maxTouchPoints·matchMedia 가 없는 환경에서도 안전하게 동작해야 한다. */
+  var UA = (navigator && navigator.userAgent) || '';
+  var IS_IOS = /iPhone|iPad|iPod/i.test(UA);
+  var IS_MAC = /Macintosh|Mac OS X/i.test(UA) && !IS_IOS;
+  var IS_TOUCH_LINUX = /Linux/i.test(UA) && !IS_IOS && !IS_MAC && (
+    ((navigator && navigator.maxTouchPoints) || 0) > 0 ||
+    (typeof window !== 'undefined' && !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches))
+  );
+  var IS_ANDROID = /Android/i.test(UA) || IS_TOUCH_LINUX || /SamsungBrowser/i.test(UA);
 
   var $ = function(id){ return document.getElementById(id); };
   var titleEl = $('title'), subEl = $('sub'), statusEl = $('status'), spinEl = $('spinwrap'),
