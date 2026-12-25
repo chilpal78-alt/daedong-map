@@ -65,6 +65,9 @@
   .btn:active{transform:translateY(1px)}
   .btn.ghost{background:transparent; color:var(--brand); border-color:var(--line)}
   .btn.hide{display:none}
+  [hidden]{display:none !important}
+  .btn.main{min-height:60px; font-size:18px; box-shadow:0 16px 28px -18px rgba(15,94,107,.9)}
+  @media (prefers-color-scheme: dark){ .btn{color:#062126} }
   .foot{margin:16px 0 0; font-size:11.5px; color:var(--muted); line-height:1.6}
   .err{color:var(--err)}
 </style>
@@ -81,7 +84,8 @@
   <div class="target" id="target"></div>
 
   <div class="btns">
-    <a class="btn hide" id="openBtn" href="#">지도 열기</a>
+    <a class="btn main hide" id="openBtn" href="#">지도 앱으로 열기</a>
+    <a class="btn ghost hide" id="webBtn" href="#">웹에서 열기</a>
     <a class="btn ghost" id="homeBtn" href="https://map.naver.com/" hidden>네이버지도 홈으로</a>
   </div>
 
@@ -91,10 +95,12 @@
 <script>
 (function(){
   'use strict';
-  /* 대동여지도 지도 링크 중계 페이지 (2026-12-26)
+  /* 대동여지도 지도 링크 중계 페이지 (2026-12-26 · 지도 앱 직행 intent:// 업그레이드)
      미니앱 카드의 지도 링크는 모두 이 주소 하나를 href 로 갖고, 누른 순간
      목적지 URL 을 Supabase map_go(id='latest') 한 줄에 저장한다.
-     이 페이지는 그 한 줄을 읽어 허용된 지도 호스트일 때만 이동한다. */
+     이 페이지는 그 한 줄을 읽어 허용된 지도 호스트일 때만 이동한다.
+     Android 는 지도 앱으로 바로 열리도록 intent:// 를 만들고(자동 시도 + 큰 1탭 버튼),
+     앱이 없거나 막히면 S.browser_fallback_url 과 '웹 브라우저로 열기' 버튼이 https 로 이어 준다. */
   var SB_URL = 'https://dlsmnpvhcwwqeytwsukk.supabase.co';
   var SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRsc21ucHZoY3d3cWV5dHdzdWtrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNDM3NTMsImV4cCI6MjExMzYxOTc1M30.nPUL6VBJoo6FjP76v9SrLAdtDW_eEDS3kTCYv_ZjIsU';
   var TABLE = SB_URL + '/rest/v1/map_go?id=eq.latest&select=url,label,provider,created_at';
@@ -102,10 +108,12 @@
   var FRESH_MS = 10 * 60 * 1000;   /* 마지막 저장이 이 안이면 방금 누른 것으로 본다 */
   var WAIT_MS = 6500;              /* 저장이 늦게 도착할 때를 대비해 다시 묻는 시간 */
   var POLL_MS = 350;
+  var APPNAME = 'https%3A%2F%2Fchilpal78-alt.github.io';  /* 네이버지도 앱 intent 의 appname */
+  var IS_ANDROID = /Android/i.test((navigator && navigator.userAgent) || '');
 
   var $ = function(id){ return document.getElementById(id); };
   var titleEl = $('title'), subEl = $('sub'), statusEl = $('status'), spinEl = $('spinwrap'),
-      targetEl = $('target'), openBtn = $('openBtn'), homeBtn = $('homeBtn');
+      targetEl = $('target'), openBtn = $('openBtn'), webBtn = $('webBtn'), homeBtn = $('homeBtn');
   var startedAt = Date.now();
   var finished = false;
   var lastGood = null;   /* 신선하지 않아도 호스트가 올바른 최근 목적지 */
@@ -138,20 +146,90 @@
     return Date.now() - t;
   }
 
+  /* path 조각 하나(퍼센트 인코딩)를 풀었다가 다시 인코딩한다. 깨진 % 는 '' */
+  function requote(s){
+    try { return encodeURIComponent(decodeURIComponent(s)); } catch (e) { return ''; }
+  }
+  /* safeUrl 검증을 통과한 https URL 하나만 받아 Android 지도 앱 intent:// 를 만든다.
+     검색어·폴백 URL 모두 검증된 URL 에서만 파싱한다(오픈 리다이렉트·인젝션 차단).
+     만들 수 없으면 '' 를 돌려주고 웹으로 연다. */
+  function buildIntent(u){
+    var x;
+    try { x = new URL(u); } catch (e) { return ''; }
+    if (x.protocol !== 'https:') return '';
+    var h = x.hostname.toLowerCase();
+    if (ALLOWED.indexOf(h) < 0) return '';
+    var rest = h + x.pathname + x.search;   /* 스킴·fragment 를 뺀 원본 조각 */
+    var fallback = encodeURIComponent(x.href);
+    var p = x.pathname;
+    if (h === 'map.naver.com'){
+      if (p.indexOf('/p/search/') === 0){
+        var q = requote(p.slice('/p/search/'.length));
+        if (!q) return '';
+        return 'intent://search?query=' + q + '&appname=' + APPNAME +
+               '#Intent;scheme=nmap;package=com.nhn.android.nmap;S.browser_fallback_url=' + fallback + ';end';
+      }
+      return 'intent://' + rest +
+             '#Intent;scheme=https;package=com.nhn.android.nmap;S.browser_fallback_url=' + fallback + ';end';
+    }
+    if (h === 'map.kakao.com'){
+      if (p.indexOf('/link/search/') === 0){
+        var kq = requote(p.slice('/link/search/'.length));
+        if (!kq) return '';
+        return 'intent://search?q=' + kq +
+               '#Intent;scheme=kakaomap;package=net.daum.android.map;S.browser_fallback_url=' + fallback + ';end';
+      }
+      return 'intent://' + rest +
+             '#Intent;scheme=https;package=net.daum.android.map;S.browser_fallback_url=' + fallback + ';end';
+    }
+    if (h === 'maps.app.goo.gl' || h === 'maps.google.com' ||
+        ((h === 'www.google.com' || h === 'google.com') && (p === '/maps' || p.indexOf('/maps/') === 0))){
+      return 'intent://' + rest +
+             '#Intent;scheme=https;package=com.google.android.apps.maps;S.browser_fallback_url=' + fallback + ';end';
+    }
+    return '';
+  }
+
+  function setTarget(row){
+    if (row && row.label){ targetEl.textContent = String(row.label); targetEl.classList.add('on'); }
+    else { targetEl.classList.remove('on'); }
+  }
+  function showButtons(nm, url, intent, prefix){
+    if (intent){
+      openBtn.href = intent;
+      openBtn.textContent = prefix + nm + ' 앱으로 열기';
+      openBtn.classList.remove('hide');
+      webBtn.href = url;
+      webBtn.textContent = '웹 브라우저로 열기';
+      webBtn.classList.remove('hide');
+    } else {
+      openBtn.classList.add('hide');
+      openBtn.removeAttribute('href');
+      webBtn.href = url;
+      webBtn.textContent = prefix + nm + ' 웹에서 열기';
+      webBtn.classList.remove('hide');
+    }
+  }
+  function hideButtons(){
+    openBtn.classList.add('hide'); openBtn.removeAttribute('href');
+    webBtn.classList.add('hide'); webBtn.removeAttribute('href');
+  }
+
   function go(row, url){
     if (finished) return;
     finished = true;
     var nm = providerName(row, url);
-    titleEl.textContent = nm + ' 여는 중…';
-    subEl.textContent = '잠시 후 지도 앱이나 지도 페이지로 이동해요.';
+    var intent = IS_ANDROID ? buildIntent(url) : '';
+    titleEl.textContent = intent ? nm + ' 앱 여는 중…' : nm + ' 여는 중…';
+    subEl.textContent = intent
+      ? '앱이 자동으로 열리지 않으면 아래 큰 버튼을 한 번 눌러 주세요.'
+      : '잠시 후 지도 앱이나 지도 페이지로 이동해요.';
     statusEl.textContent = (row && row.label) ? String(row.label) : '';
-    if (row && row.label){ targetEl.textContent = String(row.label); targetEl.classList.add('on'); }
     spinEl.style.display = 'none';
-    openBtn.href = url;
-    openBtn.classList.remove('hide');
-    openBtn.textContent = nm + ' 열기';
+    setTarget(row);
     homeBtn.hidden = false;
-    try { location.replace(url); } catch (e) {}
+    showButtons(nm, url, intent, '');
+    try { location.replace(intent || url); } catch (e) {}
   }
 
   function fail(){
@@ -161,18 +239,26 @@
     statusEl.textContent = '';
     titleEl.textContent = '자동으로 열지 못했어요';
     titleEl.classList.add('err');
-    subEl.textContent = '대동여지도로 돌아가 지도 버튼을 다시 눌러 주세요.';
     homeBtn.hidden = false;
     if (lastGood){
       var nm = providerName(lastGood.row, lastGood.url);
       var lb = (lastGood.row && lastGood.row.label) ? (' (' + lastGood.row.label + ')') : '';
-      if (lastGood.row && lastGood.row.label){ targetEl.textContent = String(lastGood.row.label); targetEl.classList.add('on'); }
-      openBtn.href = lastGood.url;
-      openBtn.textContent = '마지막으로 누른 ' + nm + ' 열기' + lb;
-      openBtn.classList.remove('hide');
+      var intent = IS_ANDROID ? buildIntent(lastGood.url) : '';
+      setTarget(lastGood.row);
+      subEl.textContent = intent
+        ? '아래 버튼을 누르면 지도 앱으로 바로 열려요.'
+        : '대동여지도로 돌아가 지도 버튼을 다시 눌러 주세요.';
+      if (intent){
+        showButtons(nm, lastGood.url, intent, '마지막으로 누른 ');
+        openBtn.textContent = '마지막으로 누른 ' + nm + ' 앱으로 열기' + lb;
+      } else {
+        showButtons(nm, lastGood.url, '', '마지막으로 누른 ');
+        webBtn.textContent = '마지막으로 누른 ' + nm + ' 열기' + lb;
+      }
     } else {
+      subEl.textContent = '대동여지도로 돌아가 지도 버튼을 다시 눌러 주세요.';
       targetEl.classList.remove('on');
-      openBtn.classList.add('hide');
+      hideButtons();
     }
   }
 
